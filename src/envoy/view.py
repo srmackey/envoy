@@ -26,7 +26,7 @@ from envoy.address import Nexus, Tree, load_tree, resolve
 from envoy.mapfile import Chair, map_list, open_chair
 from envoy.notes_store import mail_outstanding
 from envoy.now import now_view
-from envoy.status_store import status_get
+from envoy.status_store import read_status
 
 _SKIP_INBOX = {"_log.md", "README.md"}
 _SKIP_DESK = {"README.md", "desktop.ini", "Thumbs.db"}
@@ -159,10 +159,8 @@ def node_detail(root: Path, home: Path, chair: str, node: str) -> dict[str, Any]
     target = open_chair(root, node, home)
     if caller is None or target is None:
         return {"ok": False, "error": "unknown_chair"}
-    got = status_get(root, home, chair, node)
-    if got.get("error") == "forbidden":
-        return got
-    published = got.get("document") if got.get("ok") else None
+    # The view page is the principal's own, so it reads every chair.
+    published = read_status(root, home, target.address)
     local = read_local_status(target)
     sensitive = _sensitive(root, target.address)
     # A sensitive chair publishes a thinner sitrep on purpose, so the two copies
@@ -310,8 +308,8 @@ def _entry(
     mail = 0
     desk = 0
     if target is not None:
-        got = status_get(root, home, top, target.address)
-        published = got.get("document") if got.get("ok") else None
+        # The view page is the principal's own, so it reads every chair.
+        published = read_status(root, home, target.address)
         local = read_local_status(target)
         inbox = count_inbox(target)
         mail = len(mail_outstanding(target.home, target.address)["mail_unacked_for_me"])

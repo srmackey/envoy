@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- A nexus can write the status of any chair below it, on your direction, with `status_put` and `node`. A sensitive chair refuses the write until `confirmed` is true. The chair that was written sees `status_changed_from_outside` on every result until it writes its own status, and that write returns `replaced_outside_write` with what it replaced.
+
+### Changed
+
+- `status_get` from a nexus reads its direct children only. A grandchild's status is read through its own nexus. The view page still shows every chair.
+
 ## [0.7.1] - 2026-11-26
 
 ### Added

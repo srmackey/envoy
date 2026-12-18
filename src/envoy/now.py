@@ -206,7 +206,9 @@ def now_view(root: Path, home: Path, chair: str, *, read_only: bool = False) -> 
                 break
     reconcile = _reconcile(root, home, chair, parsed)
     if borrowed is not None:
-        reconcile = _reconcile(root, home, chair, borrowed) + reconcile
+        # The borrowed board names the focus chair's children, so read them in its scope.
+        focus_chair = child.name.casefold() if child is not None else chair
+        reconcile = _reconcile(root, home, focus_chair, borrowed) + reconcile
     forefronts: list[dict[str, Any]] = []
     status_dir = (home if caller.legacy else caller.home) / "status"
     focus_name = nexus.focus.casefold() if nexus is not None and nexus.focus else None

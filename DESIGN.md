@@ -108,8 +108,8 @@ The page is static files in the package with Preact vendored, no build step, and
 |---|---|---|
 | `map_list` | any | Read the roster (`nexus.md` when present, otherwise `MAP.md`). Nexus caller gets `project.yaml` join |
 | `map_upsert` | nexus | Create or replace one row on that nexus's roster |
-| `status_put` | status subscriber | Publish this chair's sitrep. Overwrites that node's vault document |
-| `status_get` | any | Read a published sitrep. A node reads its own. Nexus reads opted-in children |
+| `status_put` | status subscriber | Write this chair's status, or, from a nexus on the principal's direction, a chair below it. Overwrites that chair's document |
+| `status_get` | any | Read a status. A chair reads its own. A nexus also reads its direct children |
 | `note_post` | mail subscriber | Create a mail note. Author is forced to `chair` |
 | `note_list` | any | Open mail notes visible to `chair` |
 | `note_ack` | any that can see the note | Set `ack` |

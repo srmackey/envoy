@@ -21,6 +21,8 @@ class Chair:
     is_nexus: bool
     is_root: bool
     legacy: bool
+    parent: str | None = None
+    sensitive: bool = False
 
 
 def chair_folder(root: Path, name: str) -> Path:
@@ -50,6 +52,8 @@ def open_chair(root: Path, chair: str, default_home: Path) -> Chair | None:
             is_nexus=located.is_nexus,
             is_root=located.is_root,
             legacy=False,
+            parent=located.parent,
+            sensitive=located.sensitive,
         )
     if chair not in _map_names(root):
         return None
@@ -61,6 +65,7 @@ def open_chair(root: Path, chair: str, default_home: Path) -> Chair | None:
         is_nexus=chair == "nexus",
         is_root=chair == "nexus",
         legacy=True,
+        parent=None if chair == "nexus" else "nexus",
     )
 
 

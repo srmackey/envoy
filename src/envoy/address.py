@@ -50,6 +50,7 @@ class Located:
     is_nexus: bool
     is_root: bool
     sensitive: bool
+    parent: str | None = None
 
 
 def registry_root() -> Path | None:
@@ -190,14 +191,16 @@ def bare_alias_map(root: Path, keys: set[str]) -> dict[str, str]:
 
 
 def _nexus_self(tree: Tree, nexus: Nexus) -> Located:
+    is_root = nexus.folder.resolve() == tree.root.resolve()
     return Located(
         address=nexus.name.casefold(),
         slug=nexus.folder.name,
         nexus_dir=nexus.folder,
         project_dir=nexus.folder,
         is_nexus=True,
-        is_root=nexus.folder.resolve() == tree.root.resolve(),
+        is_root=is_root,
         sensitive=nexus.sensitive,
+        parent=None if is_root or not nexus.parent else nexus.parent.casefold(),
     )
 
 
@@ -211,6 +214,7 @@ def _node_loc(tree: Tree, nexus: Nexus, node: NodeRow) -> Located:
         is_nexus=False,
         is_root=False,
         sensitive=node.sensitive or nexus.sensitive,
+        parent=nexus.name.casefold(),
     )
 
 

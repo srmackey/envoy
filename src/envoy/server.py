@@ -24,6 +24,7 @@ from envoy.notes_store import with_mail_notice
 from envoy.now import now_view as now_view_fn
 from envoy.status_store import status_get as status_get_fn
 from envoy.status_store import status_put as status_put_fn
+from envoy.status_store import with_status_notice
 from envoy.view_server import keep_page_up
 
 INSTRUCTIONS = """\
@@ -79,7 +80,7 @@ def _result(chair: str, payload: dict[str, Any]) -> dict[str, Any]:
     ref = open_chair(root, chair, home)
     if ref is None:
         return with_mail_notice(payload, home, chair)
-    return with_mail_notice(payload, ref.home, ref.address)
+    return with_status_notice(with_mail_notice(payload, ref.home, ref.address), ref)
 
 
 @mcp.tool(annotations=_READ)
@@ -122,8 +123,10 @@ def status_put(
     next_steps: list[str],
     open_loops: list[str],
     repo: str | None = None,
+    node: str | None = None,
+    confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Publish this chair's sitrep. Overwrites that node's vault document."""
+    """Write a chair's status. Overwrites that chair's document. Without node, writes this chair's own. With node, a nexus writes a chair below it on the principal's direction; a sensitive chair needs confirmed true. The target sees status_changed_from_outside until it writes its own."""
     root, home = _ctx()
     return _result(
         chair,
@@ -136,13 +139,15 @@ def status_put(
             next_steps,
             open_loops,
             repo=repo,
+            node=node,
+            confirmed=confirmed,
         ),
     )
 
 
 @mcp.tool(annotations=_READ)
 def status_get(chair: str, node: str | None = None) -> dict[str, Any]:
-    """Read a published sitrep. A node reads its own. Nexus reads opted-in children."""
+    """Read a status. A chair reads its own. A nexus also reads its direct children."""
     root, home = _ctx()
     return _result(chair, status_get_fn(root, home, chair, node=node))
 
