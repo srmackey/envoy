@@ -64,21 +64,11 @@ Every tool takes `chair`. When `nexus.md` is present, `chair` is an address: the
 
 ## Living NOW
 
-Durable `FOCUS.md` changes only when the operator ranks it. Living NOW is a nexus query: that file, plus published sitreps of this nexus's direct chairs, plus open mail notes. Listing that mail records an ack of shown when the note is intended for the calling chair. The page counts unseen notes and does not record that ack. The hole in the board stays empty until the operator steers. A node call returns the board of the nexus that contains the node. When `nexus.md` sets `focus:` to a direct child, the result includes that child's board as `focus`, and that child is left out of the chair lines.
+Durable `FOCUS.md` changes only when the operator ranks it. Living NOW is a nexus query: that file, plus the status of this nexus's direct chairs, plus open mail notes. Listing that mail records an ack of shown when the note is intended for the calling chair. The page counts unseen notes and does not record that ack. The hole in the board stays empty until the operator steers. A node call returns the board of the nexus that contains the node. When `nexus.md` sets `focus:` to a direct child, the result includes that child's board as `focus`, and that child is left out of the chair lines.
 
-Reconcile (nexus, against a ranked line at `node: A`):
+Board lines (nexus): a ranked line with `node: A` names the chair, and `now_view` returns it in `lines` with A's Forefront as it stands at the moment of the read, plus its `repo:` line when A has one. Nothing is matched against the line's text, so the line stays true when A moves on. A line A has no status for has no Forefront. A line ending with `· waiting` carries `waiting`. A line naming a chair that is not a direct child of the reading nexus is marked `out_of_scope`. Lines with `node: none` stay text.
 
-Normalize whitespace. Board substance is the one-line text of the ranked item. The current check compares words: case and punctuation do not count.
-
-- `current` if the Forefront and the board substance use the same words, or one of them adds at most four words and the other adds none.
-- `accounted` if the board substance appears in the joined Where I left off text.
-- `satisfied` if it appears in the published `repo:` line. Not a flag.
-- `no_trail` if A has no sitrep (flag: setup gap).
-- `awaiting` if the line ends with the `· waiting` mark. The operator is waiting on it, so the chair has nothing to carry. Not a flag.
-- `unaccounted` otherwise (flag).
-- Lines with `node: none` are not reconciled.
-
-Envoy does not infer synonyms. A line with words of its own stays `unaccounted`.
+Chair lines are the nexus's direct children, composed at the read: each child's Forefront, and for a child that is itself a nexus, its own children the same way. A nexus never writes a summary of its children, so nothing above a chair goes stale when that chair writes.
 
 Always-on names come from the Always-on column of the nexus whose board is on screen. Without `nexus.md`, they come from `always-on.yaml`. `now_view` reports `always_on_missing` for names with no This-week line on that board. It does not invent lines.
 
@@ -90,7 +80,7 @@ The page reads the same board, roster, and published sitreps as the tools, plus 
 
 The chair you open leads, in the wide column: its Forefront, then its repo, age, and desk chips and any housekeeping on it, then what on that chair needs you, then where it left off, its next steps, and its open loops. The nexus it sits in is the narrower column beside it, or below it on a narrow screen: one line for the housekeeping under it with the command that clears it, then its board with the first line marked as the next move, then everything else under it that needs you. Opening a nexus uses the same two columns, with its own sitrep on the left and its board on the right. The `focus:` child's board comes first on a nexus that sets one.
 
-Every signal belongs to whoever clears it. Needs you: a board line whose date has passed, a board line its chair's sitrep does not reflect, an always-on gap, and an item a settle pass left waiting. Housekeeping, which an agent settling that chair clears without asking: a published sitrep that differs from the local file, an unseen mail note, and an active chair that owes a sitrep and has none. A waiting inbox letter is listed under needs you with no color: processing it is yours, but a letter is not a warning. Everything else is state in plain text, such as when a chair last updated, a coming due date, a dirty repo, and the desk count. Nothing goes stale by age, and dates inside a Forefront are not read as deadlines. Inline markup and links do not count as disagreement. A signal about the open chair shows on that chair, and the nexus shows the rest, so nothing appears twice.
+Every signal belongs to whoever clears it. Needs you: a board line whose date has passed, an always-on gap, and an item a settle pass left waiting. A board line shows its chair's Forefront under it. Housekeeping, which an agent settling that chair clears without asking: a published sitrep that differs from the local file, an unseen mail note, and an active chair that owes a sitrep and has none. A waiting inbox letter is listed under needs you with no color: processing it is yours, but a letter is not a warning. Everything else is state in plain text, such as when a chair last updated, a coming due date, a dirty repo, and the desk count. Nothing goes stale by age, and dates inside a Forefront are not read as deadlines. Inline markup and links do not count as disagreement. A signal about the open chair shows on that chair, and the nexus shows the rest, so nothing appears twice.
 
 Each signal carries how it clears: who clears it, the step, and the command, behind an info mark that opens on hover, keyboard focus, or a tap, with a button to copy the command. When `nexus.md` is present, the step names the command and the folder to run it in: `/settle` in the chair or `/settle-pass all` in the nexus for housekeeping, `weekly review` for board lines, `process the inbox` for letters. Without it, the step says the same job in plain words.
 

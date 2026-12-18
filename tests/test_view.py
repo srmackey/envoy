@@ -129,12 +129,12 @@ def test_snapshot_reads_tree_board_and_next_move(tmp_path: Path, home: Path) -> 
     ledger = second["this_week"][0]
     assert ledger["address"] == "coast/ledger"
     assert ledger["days"] == 1
-    assert ledger["state"] == "unaccounted"
+    # The line shows what the chair says now, so nothing is asked of you.
+    assert ledger["forefront"] == "Count the tide"
     assert snap["next"]["text"] == "Paint the dock"
     assert snap["next"]["board"] == "harbor"
     # Due tomorrow is state on the line, not a signal.
-    assert snap["attention"][0]["kinds"] == ["unaccounted"]
-    assert snap["attention"][0]["address"] == "coast/ledger"
+    assert not [card for card in snap["attention"] if card.get("address") == "coast/ledger"]
     assert "mail" not in snap
 
 
@@ -148,7 +148,7 @@ def test_a_line_the_principal_waits_on_does_not_need_them(tmp_path: Path, home: 
     status_put(root, home, "ledger", "Count the tide", ["counted"], [], [])
     snap = snapshot(root, home, "coast", today=date(2026, 10, 3))
     line = snap["board"]["sections"][-1]["this_week"][0]
-    assert line["state"] == "awaiting"
+    assert line["forefront"] == "Count the tide"
     assert not [card for card in snap["attention"] if card.get("address") == "coast/ledger"]
     assert _health(snap, "coast/ledger")["state"] != "needs_you"
 
@@ -175,14 +175,14 @@ def test_the_open_chair_keeps_its_own_cards(tmp_path: Path, home: Path) -> None:
     (inbox / "letter.md").write_text("hello\n", encoding="utf-8")
     snap = snapshot(root, home, "ledger", today=date(2026, 10, 3))
     own = snap["briefing"]["attention"]
-    assert sorted(card["kinds"] for card in own) == [["inbox"], ["unaccounted"]]
+    assert sorted(card["kinds"] for card in own) == [["inbox"]]
     assert {card["address"] for card in own} == {"coast/ledger"}
     assert not [card for card in snap["attention"] if card.get("address") == "coast/ledger"]
     assert snap["nexus"]["address"] == "coast"
     assert "children" not in snap["nexus"]
     top = snapshot(root, home, "coast", today=date(2026, 10, 3))
     assert top["briefing"]["attention"] == []
-    assert len([card for card in top["attention"] if card.get("address") == "coast/ledger"]) == 2
+    assert len([card for card in top["attention"] if card.get("address") == "coast/ledger"]) == 1
 
 
 def test_titles_come_from_project_yaml(tmp_path: Path, home: Path) -> None:
@@ -349,10 +349,9 @@ def test_every_signal_has_a_class_and_a_fix(tmp_path: Path, home: Path) -> None:
 
     line = next(card for card in snap["attention"] if card.get("text") == "Mind the ledger")
     assert line["class"] == "needs_you"
-    assert line["kinds"] == ["date_passed", "unaccounted"]
-    passed, missing = line["fixes"]
+    assert line["kinds"] == ["date_passed"]
+    (passed,) = line["fixes"]
     assert (passed["by"], passed["command"], passed["folder"]) == ("you", "weekly review", "coast")
-    assert "coast/ledger" in missing["step"]
 
     quay = next(card for card in snap["attention"] if card.get("text") == "Sweep the quay")
     assert quay["kinds"] == ["date_passed"]

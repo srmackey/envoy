@@ -50,7 +50,6 @@ _WAIT_FIELDS = ("surface", "line", "why")
 _CLASS = {
     "date_passed": "needs_you",
     "waiting": "needs_you",
-    "unaccounted": "needs_you",
     "always_on": "needs_you",
     "inbox": "notice",
     "drift": "housekeeping",
@@ -67,7 +66,6 @@ _NAMED = {
     "date_passed": ("weekly review", "board", "Run weekly review in {board}: finish, re-date, or drop the line."),
     "waiting": (None, "held", "Open a session in {held}. The settle-wait report comes up at the start: resolve it there, or change the line in {chair}."),
     "inbox": ("process the inbox", "chair", "Say process the inbox in {chair}."),
-    "unaccounted": ("weekly review", "board", "Run weekly review in {board} to change the line, or work in {chair} until its Forefront carries it."),
     "always_on": ("weekly review", "board", "Run weekly review in {board} and give {chair} a line this week."),
     "drift": ("/settle", "chair", "Run /settle in {chair} to republish its sitrep from the status file." + _SETTLE_ALL),
     "mail": ("/settle", "chair", "Run /settle in {chair} so the chair sees its mail." + _SETTLE_ALL),
@@ -77,7 +75,6 @@ _PLAIN = {
     "date_passed": "Finish, re-date, or drop the board line.",
     "waiting": "Resolve the item, or change the line it names.",
     "inbox": "Process the letters in this chair's inbox.",
-    "unaccounted": "Change the board line, or work the chair until its Forefront carries it.",
     "always_on": "Give this chair a line on this week's board.",
     "drift": "Republish this chair's sitrep from its status file.",
     "mail": "Have this chair list its mail so the note is marked seen.",
@@ -605,8 +602,6 @@ def _cards(
                     fields = {**row, "board": address}
                     if row["days"] is not None and row["days"] < 0:
                         add(key, "date_passed", fields)
-                    if row["state"] == "unaccounted":
-                        add(key, "unaccounted", fields)
         always_on = zip(board.get("always_on_missing") or [], board.get("always_on_titles") or [])
         for name, title in always_on:
             add(
@@ -690,15 +685,15 @@ def _board(
             "nexus": view, "missing": True, "sections": [],
             "always_on_missing": [], "always_on_titles": [], "error": snap.get("error"),
         }
-    states = {(row["text"], row["node"]): row["state"] for row in snap.get("reconcile") or []}
+    live = {(row["text"], row["node"]): row.get("forefront") for row in snap.get("lines") or []}
     sections: list[dict[str, Any]] = []
     focus = snap.get("focus")
     if focus:
         name = str(focus.get("node") or "")
         sensitive = _sensitive_name(tree, name)
-        sections.append(_section(tree, titles, name, sensitive, focus, states, today))
+        sections.append(_section(tree, titles, name, sensitive, focus, live, today))
     view_sensitive = _sensitive_name(tree, view)
-    sections.append(_section(tree, titles, view, view_sensitive, snap.get("now") or {}, states, today))
+    sections.append(_section(tree, titles, view, view_sensitive, snap.get("now") or {}, live, today))
     always_on = [str(name) for name in snap.get("always_on_missing") or []]
     return {
         "nexus": view,
@@ -715,7 +710,7 @@ def _section(
     name: str,
     sensitive: bool,
     parsed: dict[str, Any],
-    states: dict[tuple[str, str], str],
+    live: dict[tuple[str, str], str | None],
     today: date,
 ) -> dict[str, Any]:
     def items(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -731,7 +726,7 @@ def _section(
                 "address": located.address if located else None,
                 "due": row.get("due"),
                 "days": (due - today).days if due else None,
-                "state": states.get((row["text"], node)) if node else None,
+                "forefront": live.get((row["text"], node)) if node else None,
                 "sensitive": sensitive or bool(located and located.sensitive),
             })
         return out

@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from envoy.mapfile import Chair, load_project, open_chair
+from envoy.address import _join, load_tree, read_nexus
+from envoy.mapfile import Chair, known_chairs, load_project, open_chair
 
 _MAX_DEPTH = 32
 
@@ -52,6 +53,55 @@ def read_status(root: Path, home: Path, address: str) -> dict[str, Any] | None:
     if ref is None:
         return None
     return _load(ref)
+
+
+def child_addresses(root: Path, ref: Chair) -> list[str]:
+    """Direct children of a nexus, in roster order. Empty for a node."""
+    if not ref.is_nexus:
+        return []
+    tree = load_tree(root)
+    if tree is None:
+        return sorted(name for name in known_chairs(root) if name != "nexus")
+    nexus = tree.nexuses.get(ref.address)
+    if nexus is None:
+        return []
+    out: list[str] = []
+    for row in nexus.nodes:
+        if row.kind == "nexus":
+            child = read_nexus(_join(nexus.folder, row.path))
+            if child is not None:
+                out.append(child.name.casefold())
+        else:
+            out.append(f"{ref.address}/{row.name.casefold()}")
+    return out
+
+
+def compose(root: Path, home: Path, ref: Chair, *, skip: str | None = None, depth: int = 0) -> list[dict[str, Any]]:
+    """Each direct child's current lines, read now. A child nexus carries its own children.
+
+    Nothing here is a copy: a parent always sees what its children say at the moment of the read.
+    """
+    if depth >= _MAX_DEPTH:
+        return []
+    entries: list[dict[str, Any]] = []
+    for address in child_addresses(root, ref):
+        if skip and address == skip:
+            continue
+        child = open_chair(root, address, home)
+        if child is None:
+            continue
+        document = _load(child) or {}
+        entry: dict[str, Any] = {
+            "node": child.address,
+            "forefront": document.get("forefront"),
+            "updated": document.get("updated"),
+        }
+        if document.get("repo"):
+            entry["repo"] = document["repo"]
+        if child.is_nexus:
+            entry["children"] = compose(root, home, child, depth=depth + 1)
+        entries.append(entry)
+    return entries
 
 
 def outside_write(ref: Chair) -> dict[str, Any] | None:
@@ -156,4 +206,7 @@ def status_get(
     document = _load(target)
     if document is None:
         return {"ok": False, "error": "missing_status"}
+    if target.is_nexus:
+        # A nexus's status includes its children as they stand now.
+        document = {**document, "children": compose(root, home, target)}
     return {"ok": True, "document": document}

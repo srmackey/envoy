@@ -308,6 +308,8 @@ button.need-main { cursor: pointer; }
 .week li { counter-increment: week; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 9px 8px; border-radius: 9px; }
 .week li:hover { background: var(--hover); }
 .week li::before { content: counter(week); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--muted); }
+.week .ff-live { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.week .ff-live::before { content: "Now: "; font-weight: 600; }
 .week li:first-child::before { background: var(--accent); border-color: var(--accent); color: var(--raised); }
 .week .text { margin: 1px 0 6px; font-weight: 550; }
 details.later { margin-top: 12px; }

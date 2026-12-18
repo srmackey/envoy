@@ -12,6 +12,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Board lines show their chair's Forefront as it stands now. `now_view` returns them in `lines` instead of `reconcile`, and the `current`, `accounted`, `satisfied`, `awaiting`, `no_trail`, and `unaccounted` states are gone: a line names the chair, so it no longer goes stale when the chair moves on, and the page no longer asks you to fix a line that wording kept from matching. A line ending `· waiting` carries `waiting`; a line naming a chair that is not a direct child is marked `out_of_scope`.
+- A nexus's status, and its chair lines in `now_view`, carry each direct child's current Forefront, and a child nexus carries its own children the same way. Nothing is copied upward.
 - `status_get` from a nexus reads its direct children only. A grandchild's status is read through its own nexus. The view page still shows every chair.
 
 ## [0.7.1] - 2026-11-26

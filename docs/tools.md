@@ -22,7 +22,7 @@ Every tool sets `openWorldHint` false. None of these tools use the network.
 | `note_ack` | Write | Set the ack on a note this chair can see. | Writes that note. |
 | `note_gate` | Write | Set the gate on a note. Nexus only. | Writes that note. |
 | `note_remove` | Delete | Delete a note this chair authored. | Removes that note from the vault. A second call finds it already gone. |
-| `now_view` | Write | Read the board of the nexus this chair sits in. A nexus caller also gets direct-chair sitreps, reconcile, and open mail. | Reads `FOCUS.md`. A nexus call writes an ack of shown on notes intended for that chair. A node call only reads. |
+| `now_view` | Write | Read the board of the nexus this chair sits in. A nexus caller also gets each board line with its chair's live Forefront, its direct chairs' status composed at the read, and open mail. | Reads `FOCUS.md`. A nexus call writes an ack of shown on notes intended for that chair. A node call only reads. |
 | `agenda_post` | Create | Post one agenda row. With `due` it is a calendar item, and `until` makes it a window. Without `due` it is a task at the bottom of the list. The author is the calling chair. | Writes a new row in the root nexus's store. A repeat creates another. |
 | `agenda_update` | Write | Change the text or dates of a row. The author, or the root nexus. An empty `due` turns a calendar item back into a task. | Writes that row. |
 | `agenda_close` | Write | Close a row. The author, or the root nexus. | Stamps the row closed. It stays on disk and leaves every list. A second call changes nothing. |

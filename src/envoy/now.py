@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -10,12 +9,9 @@ import yaml
 from envoy.address import Nexus, load_tree
 from envoy.mapfile import open_chair
 from envoy.notes_store import mail_outstanding, note_list
-from envoy.status_store import status_get
+from envoy.status_store import compose, status_get
 
 LINE_RE = re.compile(r"\*\*(.+?)\*\*\s*·\s*due:\s*(\S+)\s*·\s*node:\s*([^\s·]+)(?:\s*·\s*(waiting)\b)?")
-_WORD = re.compile(r"[0-9A-Za-z]+(?:-[0-9A-Za-z]+)*")
-# One side may add this many words. Past that, the line has changed.
-_FEW_WORDS = 4
 
 
 def load_always_on(root: Path) -> list[str]:
@@ -34,31 +30,6 @@ def load_always_on(root: Path) -> list[str]:
     if not isinstance(names, list):
         return []
     return [str(n).strip() for n in names if str(n).strip()]
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.split())
-
-
-def _words(text: str) -> set[str]:
-    return {match.group(0).casefold() for match in _WORD.finditer(text)}
-
-
-def _same_line(board: str, forefront: str) -> bool:
-    """True when the two lines are the same words, or one only adds a few.
-
-    A trailing period drops out with the other punctuation. Words added on
-    both sides are a different line. This does not treat synonyms as equal.
-    """
-    board_words = _words(board)
-    forefront_words = _words(forefront)
-    if not board_words or not forefront_words:
-        return False
-    extra_board = board_words - forefront_words
-    extra_forefront = forefront_words - board_words
-    if extra_board and extra_forefront:
-        return False
-    return len(extra_board) <= _FEW_WORDS and len(extra_forefront) <= _FEW_WORDS
 
 
 def _parse_items(block: str) -> list[dict[str, Any]]:
@@ -100,22 +71,6 @@ def parse_now(text: str) -> dict[str, Any]:
     }
 
 
-def _state(board_text: str, document: dict[str, Any] | None) -> tuple[str, str | None]:
-    if document is None:
-        return "no_trail", None
-    forefront = str(document.get("forefront") or "")
-    trail = " ".join(str(part) for part in (document.get("where_i_left_off") or []))
-    repo = str(document.get("repo") or "")
-    board = _norm(board_text)
-    if board and _same_line(board, forefront):
-        return "current", forefront
-    if board and board in _norm(trail):
-        return "accounted", forefront
-    if board and board in _norm(repo):
-        return "satisfied", forefront
-    return "unaccounted", forefront
-
-
 def board_file(folder: Path) -> Path | None:
     focus = folder / "FOCUS.md"
     if focus.is_file():
@@ -137,12 +92,17 @@ def _week_nodes(parsed: dict[str, Any]) -> set[str]:
     return {item["node"].casefold() for item in parsed["this_week"] if item["node"]}
 
 
-def _reconcile(
+def _lines(
     root: Path,
     home: Path,
     chair: str,
     parsed: dict[str, Any],
 ) -> list[dict[str, Any]]:
+    """Each chair-backed board line with that chair's Forefront as it stands now.
+
+    The line names the chair; the chair's status says what is next. Nothing is matched,
+    so a line never goes stale when the chair moves on.
+    """
     rows: list[dict[str, Any]] = []
     for section in ("this_week", "later"):
         for item in parsed[section]:
@@ -151,17 +111,21 @@ def _reconcile(
                 continue
             got = status_get(root, home, chair=chair, node=node)
             document = got.get("document") if got.get("ok") else None
-            state, forefront = _state(item["text"], document)
-            # The principal is waiting on this line. The chair cannot carry it.
-            if state == "unaccounted" and item.get("waiting"):
-                state = "awaiting"
-            rows.append({
+            row: dict[str, Any] = {
                 "text": item["text"],
                 "node": node,
                 "section": section,
-                "state": state,
-                "forefront": forefront,
-            })
+                "forefront": (document or {}).get("forefront"),
+                "updated": (document or {}).get("updated"),
+            }
+            if (document or {}).get("repo"):
+                row["repo"] = document["repo"]
+            if got.get("error") == "forbidden":
+                # The board names a chair this nexus cannot read: not a direct child.
+                row["out_of_scope"] = True
+            if item.get("waiting"):
+                row["waiting"] = True
+            rows.append(row)
     return rows
 
 
@@ -204,35 +168,16 @@ def now_view(root: Path, home: Path, chair: str, *, read_only: bool = False) -> 
                 if borrowed is not None:
                     result["focus"] = {"node": node.name, **borrowed}
                 break
-    reconcile = _reconcile(root, home, chair, parsed)
+    lines = _lines(root, home, chair, parsed)
     if borrowed is not None:
         # The borrowed board names the focus chair's children, so read them in its scope.
         focus_chair = child.name.casefold() if child is not None else chair
-        reconcile = _reconcile(root, home, focus_chair, borrowed) + reconcile
-    forefronts: list[dict[str, Any]] = []
-    status_dir = (home if caller.legacy else caller.home) / "status"
+        lines = _lines(root, home, focus_chair, borrowed) + lines
     focus_name = nexus.focus.casefold() if nexus is not None and nexus.focus else None
-    direct: set[str] = set()
-    if nexus is not None:
-        direct = {
-            node.name.casefold()
-            for node in nexus.nodes
-            if node.name.casefold() != focus_name
-        }
-    if status_dir.is_dir():
-        for file in sorted(status_dir.glob("*.json")):
-            document = json.loads(file.read_text(encoding="utf-8"))
-            node_name = str(document.get("node") or "")
-            if nexus is not None and not _is_direct(node_name, caller.address, direct):
-                continue
-            row = {
-                "node": document.get("node"),
-                "forefront": document.get("forefront"),
-                "updated": document.get("updated"),
-            }
-            if document.get("repo"):
-                row["repo"] = document["repo"]
-            forefronts.append(row)
+    skip = None
+    if focus_name:
+        skip = focus_name if child is not None else f"{caller.address}/{focus_name}"
+    forefronts = compose(root, home, caller, skip=skip)
     missing: list[str] = []
     if caller.legacy or nexus is None:
         missing = _missing(load_always_on(root), parsed)
@@ -240,7 +185,7 @@ def now_view(root: Path, home: Path, chair: str, *, read_only: bool = False) -> 
         if child is not None and borrowed is not None:
             missing.extend(_missing(_always_on_rows(child), borrowed))
         missing.extend(_missing(_always_on_rows(nexus), parsed))
-    result["reconcile"] = reconcile
+    result["lines"] = lines
     result["forefronts"] = forefronts
     result["always_on_missing"] = missing
     if read_only:
@@ -250,11 +195,3 @@ def now_view(root: Path, home: Path, chair: str, *, read_only: bool = False) -> 
     mail = note_list(root, home, chair=chair)
     result["mail"] = mail.get("notes") or []
     return result
-
-
-def _is_direct(node_name: str, nexus_name: str, names: set[str]) -> bool:
-    node = node_name.casefold()
-    if node in names:
-        return True
-    prefix = nexus_name.casefold() + "/"
-    return node.startswith(prefix) and node[len(prefix):] in names

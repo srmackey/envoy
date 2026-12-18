@@ -52,32 +52,10 @@ def test_now_view_node_gets_only_durable(root: Path, home: Path) -> None:
     _seed(root)
     got = now_view(root, home, chair="harbor")
     assert got["ok"] is True
-    assert "reconcile" not in got
+    assert "lines" not in got
     assert got["now"]["this_week"][0]["text"] == "Chart the harbor"
     assert got["now"]["this_week"][0]["node"] == "harbor"
     assert got["now"]["later"][0]["node"] is None
-
-
-def test_now_view_accounted_and_unaccounted(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Moor the river",
-        where_i_left_off=["Chart the harbor done last sitting"],
-        next_steps=["do not print"],
-        open_loops=["do not print"],
-    )
-    got = now_view(root, home, chair="nexus")
-    by_text = {row["text"]: row for row in got["reconcile"]}
-    assert by_text["Chart the harbor"]["state"] == "accounted"
-    assert by_text["Chart the harbor"]["forefront"] == "Moor the river"
-    assert by_text["Lane 1 packs"]["state"] == "no_trail"
-    assert by_text["Lane 1 packs"]["forefront"] is None
-    fronts = {row["node"]: row for row in got["forefronts"]}
-    assert "next_steps" not in fronts["harbor"]
-    assert fronts["harbor"]["forefront"] == "Moor the river"
-    assert "reef" in got["always_on_missing"]
-    assert "cove" not in got["always_on_missing"]
 
 
 def test_now_view_always_on_empty_when_file_missing(root: Path, home: Path) -> None:
@@ -94,124 +72,6 @@ def test_now_view_always_on_empty_when_file_missing(root: Path, home: Path) -> N
     )
     got = now_view(root, home, chair="nexus")
     assert got["always_on_missing"] == []
-
-
-def test_now_view_no_trail_when_no_sitrep(root: Path, home: Path) -> None:
-    _seed(root)
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Lane 1 packs")
-    assert row["state"] == "no_trail"
-    assert row["forefront"] is None
-
-
-def test_now_view_unaccounted_when_trail_silent(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Moor the river",
-        where_i_left_off=["worked on docks"],
-        next_steps=[],
-        open_loops=[],
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "unaccounted"
-
-
-def test_now_view_current_when_forefront_adds_a_few_words(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Lane the first pack, on the cove line, reef side.",
-        where_i_left_off=["still lining it up"],
-        next_steps=[],
-        open_loops=[],
-    )
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-08-25\n\n## This week\n\n"
-        "1. **Lane the first cove pack** · due: none · node: harbor\n",
-        encoding="utf-8",
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Lane the first cove pack")
-    assert row["state"] == "current"
-
-
-def test_now_view_current_when_only_punctuation_differs(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Chart the harbor.",
-        where_i_left_off=["still on it"],
-        next_steps=[],
-        open_loops=[],
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "current"
-
-
-def test_now_view_unaccounted_when_both_sides_add_words(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Harbor review meeting is 2026-10-22. Written follow-up waits until after that meeting.",
-        where_i_left_off=["date is set"],
-        next_steps=[],
-        open_loops=[],
-    )
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-08-25\n\n## This week\n\n"
-        "1. **Book the harbor review, then confirm the date in writing** · due: none · node: harbor\n",
-        encoding="utf-8",
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if "harbor review" in r["text"])
-    assert row["state"] == "unaccounted"
-
-
-def test_now_view_unaccounted_when_the_added_tail_is_long(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Chart the harbor on the north cove line today",
-        where_i_left_off=["still on it"],
-        next_steps=[],
-        open_loops=[],
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "unaccounted"
-
-
-def test_now_view_current_when_forefront_matches(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Chart the harbor",
-        where_i_left_off=["still on it"],
-        next_steps=[],
-        open_loops=[],
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "current"
-
-
-def test_now_view_satisfied_when_board_text_in_repo(root: Path, home: Path) -> None:
-    _seed(root)
-    status_put(
-        root, home, chair="harbor",
-        forefront="Moor the river",
-        where_i_left_off=["worked on docks"],
-        next_steps=[],
-        open_loops=[],
-        repo="main · clean · Chart the harbor pushed",
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "satisfied"
-    assert row["forefront"] == "Moor the river"
 
 
 def test_now_view_reads_legacy_file_when_focus_is_absent(root: Path, home: Path) -> None:
@@ -310,39 +170,32 @@ def test_waiting_mark_is_read_off_the_line(root: Path, home: Path) -> None:
     assert "waiting" not in week[1]
 
 
-def test_waiting_line_the_trail_does_not_carry_is_awaiting(root: Path, home: Path) -> None:
+def _line(got: dict, text: str) -> dict:
+    return next(row for row in got["lines"] if row["text"] == text)
+
+
+def test_board_line_carries_the_chair_forefront_as_it_stands(root: Path, home: Path) -> None:
     _seed(root)
-    (root / "FOCUS.md").write_text(WAITING, encoding="utf-8")
-    status_put(
-        root, home, chair="harbor",
-        forefront="Moor the river",
-        where_i_left_off=["worked on docks"],
-        next_steps=[],
-        open_loops=[],
+    status_put(root, home, chair="harbor", forefront="Chart the harbor",
+               where_i_left_off=[], next_steps=[], open_loops=[])
+    assert _line(now_view(root, home, chair="nexus"), "Chart the harbor")["forefront"] == "Chart the harbor"
+    status_put(root, home, chair="harbor", forefront="Sound the channel",
+               where_i_left_off=["harbor charted"], next_steps=[], open_loops=[], repo="main · clean")
+    row = _line(now_view(root, home, chair="nexus"), "Chart the harbor")
+    assert row["forefront"] == "Sound the channel"
+    assert row["repo"] == "main · clean"
+    assert "state" not in row
+
+
+def test_board_line_with_no_status_has_no_forefront(root: Path, home: Path) -> None:
+    _seed(root)
+    row = _line(now_view(root, home, chair="nexus"), "Lane 1 packs")
+    assert row["forefront"] is None
+
+
+def test_waiting_mark_rides_the_line(root: Path, home: Path) -> None:
+    _seed(root)
+    (root / "FOCUS.md").write_text(
+        NOW.replace("· node: harbor", "· node: harbor · waiting"), encoding="utf-8",
     )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "awaiting"
-
-
-def test_waiting_line_the_trail_carries_stays_accounted(root: Path, home: Path) -> None:
-    _seed(root)
-    (root / "FOCUS.md").write_text(WAITING, encoding="utf-8")
-    status_put(
-        root, home, chair="harbor",
-        forefront="Moor the river",
-        where_i_left_off=["Chart the harbor is with the pilot"],
-        next_steps=[],
-        open_loops=[],
-    )
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "accounted"
-
-
-def test_waiting_line_with_no_sitrep_is_still_a_setup_gap(root: Path, home: Path) -> None:
-    _seed(root)
-    (root / "FOCUS.md").write_text(WAITING, encoding="utf-8")
-    got = now_view(root, home, chair="nexus")
-    row = next(r for r in got["reconcile"] if r["text"] == "Chart the harbor")
-    assert row["state"] == "no_trail"
+    assert _line(now_view(root, home, chair="nexus"), "Chart the harbor")["waiting"] is True

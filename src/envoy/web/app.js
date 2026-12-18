@@ -43,15 +43,6 @@ const icon = {
 
 // Words ----------------------------------------------------------------------
 
-const STATE = {
-  current: { text: "matches its Forefront", tone: "good" },
-  accounted: { text: "in its trail", tone: "good" },
-  satisfied: { text: "done per repo", tone: "good" },
-  unaccounted: { text: "not in its sitrep", tone: "needs_you" },
-  awaiting: { text: "waiting on it", tone: "quiet" },
-  no_trail: { text: "no sitrep", tone: "quiet" },
-};
-
 // A chair's state and each signal are named for the state, not the deficit.
 const HEALTH = {
   up_to_date: "Up to date",
@@ -64,7 +55,6 @@ const KIND = {
   date_passed: "Board date passed",
   waiting: "Left by a settle pass",
   inbox: "Inbox",
-  unaccounted: "Not in its sitrep",
   always_on: "No line this week",
   drift: "Sitrep differs",
   mail: "Unseen mail",
@@ -114,8 +104,6 @@ function reason(item, kind) {
     }
     case "inbox":
       return plural(item.inbox, "letter") + " in the inbox";
-    case "unaccounted":
-      return `not in ${item.title || item.node}'s sitrep`;
     case "always_on":
       return "always-on, no line this week";
     case "drift":
@@ -131,7 +119,7 @@ function reason(item, kind) {
 
 function cardDetail(item, own = false) {
   const reasons = item.kinds.map((kind) => reason(item, kind)).filter(Boolean);
-  if (!own && item.text && item.node && !item.kinds.includes("unaccounted")) reasons.push(item.title || item.node);
+  if (!own && item.text && item.node) reasons.push(item.title || item.node);
   return reasons.join(" · ");
 }
 
@@ -190,11 +178,6 @@ function Chip({ tone = "", children, onClick, title }) {
 function DueChip({ days, due }) {
   const info = dueText(days, due);
   return info ? html`<${Chip} tone=${info.tone}>${icon.clock}${info.text}<//>` : null;
-}
-
-function StateChip({ state }) {
-  const info = STATE[state];
-  return info ? html`<${Chip} tone=${info.tone}>${info.text}<//>` : null;
 }
 
 function NodeChip({ item, go }) {
@@ -446,8 +429,10 @@ function BoardItem({ item, next, go, showSensitive }) {
         ${next ? html`<${Chip} tone="good">Next move<//>` : null}
         <${NodeChip} item=${item} go=${go} />
         <${DueChip} days=${item.days} due=${item.due} />
-        <${StateChip} state=${item.state} />
       </div>
+      ${item.node && item.forefront
+        ? html`<p class="ff-live"><${Veil} on=${item.sensitive} show=${showSensitive} inline><${Fmt} text=${item.forefront} /><//></p>`
+        : null}
     </div>
   </li>`;
 }
