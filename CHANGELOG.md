@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - A nexus can write the status of any chair below it, on your direction, with `status_put` and `node`. A sensitive chair refuses the write until `confirmed` is true. The chair that was written sees `status_changed_from_outside` on every result until it writes its own status, and that write returns `replaced_outside_write` with what it replaced.
+- A chair can save its status while Envoy is down, as `status/<record name>.local.json` in its nexus's `_envoy/` folder, with the same fields as `status_put`. Once Envoy is back, reads show it right away. The chair's next `status_put` removes the file and returns what it said in `imported_local_status`. A file Envoy cannot use is left alone and reported as `local_status_unreadable`.
 
 ### Changed
 

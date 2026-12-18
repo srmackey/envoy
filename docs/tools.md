@@ -15,8 +15,8 @@ Every tool sets `openWorldHint` false. None of these tools use the network.
 |---|---|---|---|
 | `map_list` | Read | Read the roster. A nexus caller also sees each node's identity file when that file exists. | Reads `MAP.md`, or that nexus's `nexus.md` when the bulletin root has one. |
 | `map_upsert` | Write | Create or replace one map row. Nexus only. | Writes that same file. |
-| `status_put` | Write | Write this chair's status. With `node`, a nexus writes a chair below it on the principal's direction; a sensitive chair needs `confirmed`. | Overwrites that chair's document in the vault. The target sees `status_changed_from_outside` until it writes its own, and its next write returns `replaced_outside_write`. |
-| `status_get` | Read | Read a status. A chair reads its own. A nexus also reads its direct children, not grandchildren. | Reads the vault. |
+| `status_put` | Write | Write this chair's status. With `node`, a nexus writes a chair below it on the principal's direction; a sensitive chair needs `confirmed`. | Overwrites that chair's document in the vault. The target sees `status_changed_from_outside` until it writes its own, and its next write returns `replaced_outside_write`. Removes a status saved locally while Envoy was down and returns it in `imported_local_status`. |
+| `status_get` | Read | Read a status. A chair reads its own. A nexus also reads its direct children, not grandchildren. | Reads the vault. A status saved locally while Envoy was down is shown when it is newer. |
 | `note_post` | Create | Create a mail note. The author is the calling chair. | Writes a new note in the vault. A repeat creates another. Does not write the letter file. |
 | `note_list` | Write | Open mail notes this chair can see. | The first time the intended chair lists a note, writes an ack of shown. |
 | `note_ack` | Write | Set the ack on a note this chair can see. | Writes that note. |

@@ -11,12 +11,21 @@ from envoy.mapfile import Chair, known_chairs, load_project, open_chair
 _MAX_DEPTH = 32
 
 
+def _stamp(when: datetime) -> str:
+    return when.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
 def _now() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    return _stamp(datetime.now(timezone.utc))
 
 
 def _path(home: Path, name: str) -> Path:
     return home / "status" / f"{name}.json"
+
+
+def local_path(home: Path, name: str) -> Path:
+    """Where a chair saves its status by hand while Envoy is down, beside the record."""
+    return home / "status" / f"{name}.local.json"
 
 
 def _subscribed(root: Path, chair: str, service: str) -> bool:
@@ -25,11 +34,72 @@ def _subscribed(root: Path, chair: str, service: str) -> bool:
     return service in services
 
 
-def _load(ref: Chair) -> dict[str, Any] | None:
+def _load_stored(ref: Chair) -> dict[str, Any] | None:
     path = _path(ref.home, ref.slug)
     if not path.is_file():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _lines(value: Any) -> list[str] | None:
+    if value is None:
+        return []
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return value
+    return None
+
+
+def _load_local(ref: Chair) -> tuple[dict[str, Any] | None, str | None]:
+    """The chair's hand-saved status, as (document, problem). Both None when there is no file.
+
+    The file holds the status_put fields. It is always the chair's own write, and its time is
+    the file's, so nothing the writer has to remember can make it look newer than it is.
+    """
+    path = local_path(ref.home, ref.slug)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        saved = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+    except FileNotFoundError:
+        return None, None
+    except (OSError, ValueError):
+        return None, "not readable as JSON"
+    if not isinstance(raw, dict):
+        return None, "not a JSON object"
+    forefront = raw.get("forefront")
+    if not isinstance(forefront, str) or not forefront.strip():
+        return None, "forefront is missing"
+    document: dict[str, Any] = {
+        "node": ref.address,
+        "author": ref.address,
+        "version": 0,
+        "updated": _stamp(saved),
+        "forefront": forefront,
+    }
+    for field in ("where_i_left_off", "next_steps", "open_loops"):
+        lines = _lines(raw.get(field))
+        if lines is None:
+            return None, f"{field} is not a list of strings"
+        document[field] = lines
+    if raw.get("repo"):
+        document["repo"] = str(raw["repo"])
+    return document, None
+
+
+def _load(ref: Chair) -> dict[str, Any] | None:
+    """The chair's current status: the record, or a local save made after it.
+
+    Reading never writes. The next status_put imports the local save and removes the file.
+    """
+    stored = _load_stored(ref)
+    local, _ = _load_local(ref)
+    if local is None:
+        return stored
+    if stored is None:
+        return {**local, "version": 1}
+    if str(local["updated"]) < str(stored.get("updated") or ""):
+        # Left over from before the record was last written.
+        return stored
+    return {**local, "version": int(stored.get("version") or 0) + 1}
 
 
 def _ancestors(root: Path, home: Path, ref: Chair) -> list[str]:
@@ -120,12 +190,17 @@ def outside_write(ref: Chair) -> dict[str, Any] | None:
 
 
 def with_status_notice(result: dict[str, Any], ref: Chair) -> dict[str, Any]:
-    """Merge the outside-write notice into any tool result for this chair."""
-    notice = outside_write(ref)
-    if notice is None:
-        return result
+    """Merge what this chair should know about its own status into any tool result."""
     merged = dict(result)
-    merged["status_changed_from_outside"] = notice
+    notice = outside_write(ref)
+    if notice is not None:
+        merged["status_changed_from_outside"] = notice
+    _, problem = _load_local(ref)
+    if problem is not None:
+        merged["local_status_unreadable"] = {
+            "path": str(local_path(ref.home, ref.slug)),
+            "problem": problem,
+        }
     return merged
 
 
@@ -156,6 +231,8 @@ def status_put(
             return {"ok": False, "error": "confirm_sensitive", "node": target.address}
     if not _subscribed(root, target.address, "status"):
         return {"ok": False, "error": "not_subscribed"}
+    stored = _load_stored(target)
+    local, _ = _load_local(target)
     previous = _load(target)
     version = int((previous or {}).get("version") or 0) + 1
     document: dict[str, Any] = {
@@ -174,15 +251,21 @@ def status_put(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2), encoding="utf-8")
     result: dict[str, Any] = {"ok": True, "document": document}
-    if not directed and previous is not None:
-        prior_author = str(previous.get("author") or "")
+    if local is not None:
+        # The record now follows the local save, so the file goes. Hand back what it said.
+        local_path(target.home, target.slug).unlink(missing_ok=True)
+        result["imported_local_status"] = {
+            key: value for key, value in local.items() if key not in ("node", "author", "version")
+        }
+    if not directed and stored is not None:
+        prior_author = str(stored.get("author") or "")
         if prior_author and prior_author != target.address:
             # The chair just overwrote a write made from above. Show what it replaced.
             result["replaced_outside_write"] = {
                 "by": prior_author,
-                "at": previous.get("updated"),
-                "version": previous.get("version"),
-                "forefront": previous.get("forefront"),
+                "at": stored.get("updated"),
+                "version": stored.get("version"),
+                "forefront": stored.get("forefront"),
             }
     return result
 

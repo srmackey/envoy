@@ -42,6 +42,8 @@ A node opts in. A new message type is a new service, not more fields on an exist
 
 **Status.** One vault document per subscriber. Publish overwrites. Not a queue, not acked. The local digest is the node's record. The vault document is the sitrep the parent reads. Ordinary chairs publish the whole digest. Discreet chairs publish a thin sitrep. Subscriber articles: `provisions/articles/methodology/envoy-status.md` and the discreet variant on the chair's map, not in this repo's extract list.
 
+**Status while Envoy is down.** A chair saves its own status at `status/<folder basename>.local.json`, beside the record, as JSON with the `status_put` fields. Every read prefers it when it is newer than the record, so a parent sees it before the chair writes again. Reads do not write. The next `status_put` for that chair removes the file and returns its content in `imported_local_status`, so there is never a second copy. The file's own timestamp dates it. It is always the chair's own write; a nexus writing below itself waits for Envoy.
+
 **Mail.** The note is a bell. The letter is the inbox file. Nodes never write another node's inbox. The nexus chair is the only deliverer. Subscriber article: `provisions/articles/methodology/envoy-mail.md`.
 
 **Agenda.** One calendar and one task list for the whole install, kept in the root nexus's store. A post from any chair, at any depth, lands there, and the author is the calling chair's address. A row with a `due` date is on the calendar; `until` makes it a window, both days inclusive. A row without a date is a task. Giving a task a date moves it onto the calendar, and clearing the date puts it back at the bottom of the task list.
