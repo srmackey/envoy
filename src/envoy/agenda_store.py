@@ -2,8 +2,9 @@
 
 Rows live in the root nexus's store, whatever chair posts them. A row with a
 `due` date is on the calendar. A row without one is a task. Any subscribed
-chair may post. A chair may change or close only rows it authored. The root
-nexus may change or close any row, and only the root reorders the task list.
+chair may post. A nexus may post a row for a chair below it. A chair may change
+or close rows it authored and rows posted for it. The root nexus may change or
+close any row, and only the root reorders the task list.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from envoy.address import load_tree
-from envoy.mapfile import Chair, load_project, open_chair
+from envoy.mapfile import Chair, ancestors, load_project, open_chair
 
 BUCKETS = ("overdue", "due_soon", "before_sunday", "next_week", "later")
 SCOPES = {"all", "mine"}
@@ -96,8 +97,27 @@ def _bottom(folder: Path) -> int:
     return (max(ranks) + 1) if ranks else 1
 
 
+def _is(caller: Chair, address: Any) -> bool:
+    return str(address or "").casefold() == caller.address.casefold()
+
+
 def _may_edit(caller: Chair, row: dict[str, Any]) -> bool:
-    return caller.is_root or str(row.get("author") or "").casefold() == caller.address.casefold()
+    return caller.is_root or _is(caller, row.get("author")) or _is(caller, row.get("node"))
+
+
+def _row_for(root: Path, home: Path, caller: Chair, node: str) -> tuple[str | None, str | None]:
+    """Check who a row is for. Returns (address, error). A row for the caller names no one."""
+    target = open_chair(root, node, home)
+    if target is None:
+        return None, "unknown_chair"
+    if target.address == caller.address:
+        return None, None
+    if not caller.is_nexus or caller.address not in ancestors(root, home, target):
+        return None, "forbidden"
+    if not _subscribed(root, target.address):
+        # It could not be told to look, so the row would sit there.
+        return None, "node_not_subscribed"
+    return target.address, None
 
 
 def agenda_post(
@@ -107,6 +127,7 @@ def agenda_post(
     text: str,
     due: str | None = None,
     until: str | None = None,
+    node: str | None = None,
 ) -> dict[str, Any]:
     caller = open_chair(root, chair, home)
     if caller is None:
@@ -118,6 +139,11 @@ def agenda_post(
     window = _window(due, until)
     if isinstance(window, str):
         return {"ok": False, "error": window}
+    target: str | None = None
+    if node and node.strip():
+        target, error = _row_for(root, home, caller, node.strip())
+        if error:
+            return {"ok": False, "error": error}
     folder = _store(root, home)
     stamp = _now()
     row: dict[str, Any] = {
@@ -132,6 +158,8 @@ def agenda_post(
         "rank": None if window[0] else _bottom(folder),
         "closed": None,
     }
+    if target:
+        row["node"] = target
     _save(folder, row)
     return {"ok": True, "item": row}
 
@@ -144,8 +172,12 @@ def agenda_update(
     text: str | None = None,
     due: str | None = None,
     until: str | None = None,
+    node: str | None = None,
 ) -> dict[str, Any]:
-    """Change a row. An omitted field is left alone. An empty `due` clears the date."""
+    """Change a row. An omitted field is left alone. An empty `due` clears the date.
+
+    Only the author or the root may change who a row is for. An empty `node` clears it.
+    """
     caller = open_chair(root, chair, home)
     if caller is None:
         return {"ok": False, "error": "unknown_chair"}
@@ -157,6 +189,14 @@ def agenda_update(
         return {"ok": False, "error": "not_author"}
     if not _open(row):
         return {"ok": False, "error": "closed"}
+    target: str | None = None
+    if node is not None:
+        if not (caller.is_root or _is(caller, row.get("author"))):
+            return {"ok": False, "error": "not_author"}
+        if node.strip():
+            target, error = _row_for(root, home, caller, node.strip())
+            if error:
+                return {"ok": False, "error": error}
     if text is not None:
         if not text.strip():
             return {"ok": False, "error": "invalid_payload"}
@@ -175,6 +215,10 @@ def agenda_update(
             row["rank"] = None
         elif not was_task:
             row["rank"] = _bottom(folder)
+    if node is not None:
+        row.pop("node", None)
+        if target:
+            row["node"] = target
     row["updated"] = _now()
     _save(folder, row)
     return {"ok": True, "item": row}
@@ -266,7 +310,7 @@ def agenda_list(
     day = today or date.today()
     rows = [r for r in _rows(_store(root, home)) if _open(r)]
     if scope == "mine":
-        rows = [r for r in rows if str(r.get("author") or "").casefold() == caller.address.casefold()]
+        rows = [r for r in rows if _is(caller, r.get("author")) or _is(caller, r.get("node"))]
     calendar: dict[str, list[dict[str, Any]]] = {name: [] for name in BUCKETS}
     dated = sorted(
         (r for r in rows if not _is_task(r)),

@@ -46,7 +46,7 @@ A node opts in. A new message type is a new service, not more fields on an exist
 
 **Mail.** The note is a bell. The letter is the inbox file. Nodes never write another node's inbox. The nexus chair is the only deliverer. Subscriber article: `provisions/articles/methodology/envoy-mail.md`.
 
-**Agenda.** One calendar and one task list for the whole install, kept in the root nexus's store. A post from any chair, at any depth, lands there, and the author is the calling chair's address. A row with a `due` date is on the calendar; `until` makes it a window, both days inclusive. A row without a date is a task. Giving a task a date moves it onto the calendar, and clearing the date puts it back at the bottom of the task list.
+**Agenda.** One calendar and one task list for the whole install, kept in the root nexus's store. A post from any chair, at any depth, lands there, and the author is the calling chair's address. A row with a `due` date is on the calendar; `until` makes it a window, both days inclusive. A row without a date is a task. Giving a task a date moves it onto the calendar, and clearing the date puts it back at the bottom of the task list. A nexus may post a row for a chair below it, named in `node`. That chair can change or close the row, so whoever does the work clears it. A chair cannot post a row for a sibling or for its parent; that is mail.
 
 Who may edit is enforced on the write. Any subscribed chair may post. A chair may change or close only the rows it posted. The root nexus may change or close any row, and only the root reorders the task list. A new task lands at the bottom; the poster does not pick a place in line. Calendar items order by date. Reading never closes a row; closing is its own act, and a closed row stays on disk out of every list.
 
@@ -108,11 +108,11 @@ The page is static files in the package with Preact vendored, no build step, and
 | `note_gate` | root nexus | Set `gate` / `gate_note` on a mail note |
 | `note_remove` | author | Delete the note |
 | `now_view` | any | Read `FOCUS.md` for the nexus this chair sits in. A nexus also receives living NOW for its direct chairs |
-| `agenda_post` | agenda subscriber | Post a calendar item or a task. Author is forced to `chair` |
-| `agenda_update` | author or root nexus | Change a row's text or dates |
-| `agenda_close` | author or root nexus | Close a row |
+| `agenda_post` | agenda subscriber | Post a calendar item or a task. A nexus may post one for a chair below it. Author is forced to `chair` |
+| `agenda_update` | author, the chair it is for, or root nexus | Change a row's text or dates. Who it is for: author or root nexus |
+| `agenda_close` | author, the chair it is for, or root nexus | Close a row |
 | `agenda_reorder` | root nexus | Move named tasks to the top of the task list |
-| `agenda_list` | any | The calendar by bucket and the task list in order, whole install or own rows |
+| `agenda_list` | any | The calendar by bucket and the task list in order, whole install, or rows this chair posted or that are for it |
 
 Every tool result carries a chair-scoped mail notice: `mail_unacked_for_me` and `mail_acked_authored`.
 

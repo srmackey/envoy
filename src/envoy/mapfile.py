@@ -347,3 +347,21 @@ def _table_cells(line: str) -> list[str]:
 
 def _join_cells(cells: list[str]) -> str:
     return "| " + " | ".join(cells) + " |"
+
+
+_MAX_PARENTS = 32
+
+
+def ancestors(root: Path, home: Path, ref: Chair) -> list[str]:
+    """Addresses above this chair, nearest first."""
+    found: list[str] = []
+    current = ref
+    while current.parent and len(found) < _MAX_PARENTS:
+        if current.parent in found:
+            break
+        found.append(current.parent)
+        above = open_chair(root, current.parent, home)
+        if above is None:
+            break
+        current = above
+    return found

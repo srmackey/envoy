@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from envoy.address import _join, load_tree, read_nexus
-from envoy.mapfile import Chair, known_chairs, load_project, open_chair
+from envoy.mapfile import Chair, ancestors, known_chairs, load_project, open_chair
 
 _MAX_DEPTH = 32
 
@@ -100,21 +100,6 @@ def _load(ref: Chair) -> dict[str, Any] | None:
         # Left over from before the record was last written.
         return stored
     return {**local, "version": int(stored.get("version") or 0) + 1}
-
-
-def _ancestors(root: Path, home: Path, ref: Chair) -> list[str]:
-    """Addresses above this chair, nearest first."""
-    found: list[str] = []
-    current = ref
-    while current.parent and len(found) < _MAX_DEPTH:
-        if current.parent in found:
-            break
-        found.append(current.parent)
-        above = open_chair(root, current.parent, home)
-        if above is None:
-            break
-        current = above
-    return found
 
 
 def read_status(root: Path, home: Path, address: str) -> dict[str, Any] | None:
@@ -225,7 +210,7 @@ def status_put(
     directed = target.address != caller.address
     if directed:
         # A nexus writes below itself only on the principal's direction.
-        if not caller.is_nexus or caller.address not in _ancestors(root, home, target):
+        if not caller.is_nexus or caller.address not in ancestors(root, home, target):
             return {"ok": False, "error": "forbidden"}
         if target.sensitive and not confirmed:
             return {"ok": False, "error": "confirm_sensitive", "node": target.address}

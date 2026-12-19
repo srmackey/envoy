@@ -213,10 +213,11 @@ def agenda_post(
     text: str,
     due: str | None = None,
     until: str | None = None,
+    node: str | None = None,
 ) -> dict[str, Any]:
-    """Post one agenda row. With due (YYYY-MM-DD) it is a calendar item; until makes it a window, both days inclusive. Without due it is a task at the bottom of the list. Author is forced to chair."""
+    """Post one agenda row. With due (YYYY-MM-DD) it is a calendar item; until makes it a window, both days inclusive. Without due it is a task at the bottom of the list. With node, a nexus posts it for a chair below it, and that chair can change or close it. Author is forced to chair."""
     root, home = _ctx()
-    return _result(chair, agenda_post_fn(root, home, chair, text, due=due, until=until))
+    return _result(chair, agenda_post_fn(root, home, chair, text, due=due, until=until, node=node))
 
 
 @mcp.tool(annotations=_WRITE)
@@ -226,18 +227,19 @@ def agenda_update(
     text: str | None = None,
     due: str | None = None,
     until: str | None = None,
+    node: str | None = None,
 ) -> dict[str, Any]:
-    """Change an agenda row this chair authored. The root nexus may change any row. Omitted fields stay. An empty due clears the date and puts the row at the bottom of the task list; an empty until drops the window."""
+    """Change an agenda row this chair authored or that was posted for it. The root nexus may change any row. Omitted fields stay. An empty due clears the date and puts the row at the bottom of the task list; an empty until drops the window. node changes who the row is for, author or root only; empty clears it."""
     root, home = _ctx()
     return _result(
         chair,
-        agenda_update_fn(root, home, chair, item_id, text=text, due=due, until=until),
+        agenda_update_fn(root, home, chair, item_id, text=text, due=due, until=until, node=node),
     )
 
 
 @mcp.tool(annotations=_WRITE)
 def agenda_close(chair: str, item_id: str) -> dict[str, Any]:
-    """Close an agenda row this chair authored. The root nexus may close any row. Reading never closes a row."""
+    """Close an agenda row this chair authored or that was posted for it. The root nexus may close any row. Reading never closes a row."""
     root, home = _ctx()
     return _result(chair, agenda_close_fn(root, home, chair, item_id))
 
@@ -251,7 +253,7 @@ def agenda_reorder(chair: str, order: list[str]) -> dict[str, Any]:
 
 @mcp.tool(annotations=_READ)
 def agenda_list(chair: str, scope: str = "all") -> dict[str, Any]:
-    """Read the agenda. scope all is the whole install; scope mine is only rows this chair posted. Calendar items come in buckets (overdue, due_soon, before_sunday, next_week, later), each counted once; next is the single soonest. Tasks come in list order."""
+    """Read the agenda. scope all is the whole install; scope mine is only rows this chair posted or that were posted for it. Calendar items come in buckets (overdue, due_soon, before_sunday, next_week, later), each counted once; next is the single soonest. Tasks come in list order."""
     root, home = _ctx()
     return _result(chair, agenda_list_fn(root, home, chair, scope))
 
