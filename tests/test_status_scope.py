@@ -107,24 +107,3 @@ def test_a_nexus_status_carries_its_children_as_they_stand(tmp_path: Path, home:
     assert set(by_node) == {"harbor", "pier", "coast/ledger"}
     assert by_node["harbor"]["children"][0]["forefront"] == "fix the rail"
     assert by_node["coast/ledger"]["forefront"] is None
-
-
-def test_now_view_chair_lines_come_composed(tmp_path: Path, home: Path) -> None:
-    from envoy.now import now_view
-
-    root = _subscribed_coast(tmp_path)
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-12-17\n\n## This week\n\n"
-        "1. **Harbor work** · due: none · node: harbor\n"
-        "2. **Dock work** · due: none · node: harbor/dock\n",
-        encoding="utf-8",
-    )
-    _put(root, home, "harbor", "the inner harbor")
-    _put(root, home, "harbor/dock", "paint the dock")
-    got = now_view(root, home, "nexus", read_only=True)
-    harbor = next(row for row in got["forefronts"] if row["node"] == "harbor")
-    assert harbor["children"][0]["forefront"] == "paint the dock"
-    lines = {row["text"]: row for row in got["lines"]}
-    assert lines["Harbor work"]["forefront"] == "the inner harbor"
-    assert lines["Dock work"]["out_of_scope"] is True
-    assert lines["Dock work"]["forefront"] is None

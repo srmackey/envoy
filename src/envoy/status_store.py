@@ -131,7 +131,7 @@ def child_addresses(root: Path, ref: Chair) -> list[str]:
     return out
 
 
-def compose(root: Path, home: Path, ref: Chair, *, skip: str | None = None, depth: int = 0) -> list[dict[str, Any]]:
+def compose(root: Path, home: Path, ref: Chair, *, depth: int = 0) -> list[dict[str, Any]]:
     """Each direct child's current lines, read now. A child nexus carries its own children.
 
     Nothing here is a copy: a parent always sees what its children say at the moment of the read.
@@ -140,8 +140,6 @@ def compose(root: Path, home: Path, ref: Chair, *, skip: str | None = None, dept
         return []
     entries: list[dict[str, Any]] = []
     for address in child_addresses(root, ref):
-        if skip and address == skip:
-            continue
         child = open_chair(root, address, home)
         if child is None:
             continue

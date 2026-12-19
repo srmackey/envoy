@@ -293,6 +293,48 @@ def _bucket(row: dict[str, Any], today: date) -> str:
     return "later"
 
 
+def open_rows(root: Path, home: Path) -> list[dict[str, Any]]:
+    return [row for row in _rows(_store(root, home)) if _open(row)]
+
+
+def row_chair(row: dict[str, Any]) -> str:
+    """Whose row it is to finish: the chair it was posted for, or its author."""
+    return str(row.get("node") or row.get("author") or "")
+
+
+def under(root: Path, home: Path, nexus: Chair, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows that belong to this nexus or a chair below it. The root has every row."""
+    if nexus.is_root:
+        return rows
+    known: dict[str, bool] = {}
+
+    def belongs(address: str) -> bool:
+        if address not in known:
+            chair = open_chair(root, address, home)
+            known[address] = chair is not None and (
+                chair.address == nexus.address or nexus.address in ancestors(root, home, chair)
+            )
+        return known[address]
+
+    return [row for row in rows if belongs(row_chair(row))]
+
+
+def arrange(rows: list[dict[str, Any]], day: date) -> dict[str, Any]:
+    """Open rows as counts, the single soonest, the calendar by bucket, and tasks in order."""
+    calendar: dict[str, list[dict[str, Any]]] = {name: [] for name in BUCKETS}
+    dated = sorted(
+        (r for r in rows if not _is_task(r)),
+        key=lambda r: (r["due"], r.get("created") or ""),
+    )
+    for row in dated:
+        calendar[_bucket(row, day)].append(row)
+    tasks = _ordered_tasks(rows)
+    following = next((calendar[name][0] for name in BUCKETS if calendar[name]), None)
+    counts = {name: len(calendar[name]) for name in BUCKETS}
+    counts["tasks"] = len(tasks)
+    return {"counts": counts, "next": following, "calendar": calendar, "tasks": tasks}
+
+
 def agenda_list(
     root: Path,
     home: Path,
@@ -308,26 +350,7 @@ def agenda_list(
     if scope not in SCOPES:
         return {"ok": False, "error": "invalid_payload"}
     day = today or date.today()
-    rows = [r for r in _rows(_store(root, home)) if _open(r)]
+    rows = open_rows(root, home)
     if scope == "mine":
         rows = [r for r in rows if _is(caller, r.get("author")) or _is(caller, r.get("node"))]
-    calendar: dict[str, list[dict[str, Any]]] = {name: [] for name in BUCKETS}
-    dated = sorted(
-        (r for r in rows if not _is_task(r)),
-        key=lambda r: (r["due"], r.get("created") or ""),
-    )
-    for row in dated:
-        calendar[_bucket(row, day)].append(row)
-    tasks = _ordered_tasks(rows)
-    following = next((calendar[name][0] for name in BUCKETS if calendar[name]), None)
-    counts = {name: len(calendar[name]) for name in BUCKETS}
-    counts["tasks"] = len(tasks)
-    return {
-        "ok": True,
-        "scope": scope,
-        "today": day.isoformat(),
-        "counts": counts,
-        "next": following,
-        "calendar": calendar,
-        "tasks": tasks,
-    }
+    return {"ok": True, "scope": scope, "today": day.isoformat(), **arrange(rows, day)}

@@ -28,7 +28,7 @@ from envoy.status_store import with_status_notice
 from envoy.view_server import keep_page_up
 
 INSTRUCTIONS = """\
-Envoy is a local bulletin MCP. Files stay the record for the roster, FOCUS.md, local STATUS, and inbox letters. Envoy stores published sitreps, mail notes, and the agenda. Every call sends chair. When nexus.md is at the bulletin root, chair is an address: the nexus's own name, or nexus/node. Each nexus folder holds that nexus's records in _envoy/. The record name stays the folder basename. chair nexus still names the root nexus. A bare name that matches one node is that node. When nexus.md is absent, chair is nexus or a MAP.md name and records stay in ENVOY_HOME. Session living NOW is now_view. map_list is the roster API. The agenda is one calendar and one task list for the whole install, kept on the root nexus; agenda_list reads it. If Envoy is down, a chair saves its own status as JSON with the status_put fields at status/<record name>.local.json in its nexus's _envoy/ folder; reads show it at once and the next status_put imports it and removes the file. Do not poll sibling STATUS files once this server is live. Session briefs live on the chair-memory store, not here.
+Envoy is a local bulletin MCP. Files stay the record for the roster, local STATUS, and inbox letters. Envoy stores published sitreps, mail notes, and the agenda. Every call sends chair. When nexus.md is at the bulletin root, chair is an address: the nexus's own name, or nexus/node. Each nexus folder holds that nexus's records in _envoy/. The record name stays the folder basename. chair nexus still names the root nexus. A bare name that matches one node is that node. When nexus.md is absent, chair is nexus or a MAP.md name and records stay in ENVOY_HOME. now_view is a nexus's pack: its chairs' status, the agenda under it, and its open mail. map_list is the roster API. The agenda is one calendar and one task list for the whole install, kept on the root nexus; agenda_list reads it. If Envoy is down, a chair saves its own status as JSON with the status_put fields at status/<record name>.local.json in its nexus's _envoy/ folder; reads show it at once and the next status_put imports it and removes the file. Do not poll sibling STATUS files once this server is live. Session briefs live on the chair-memory store, not here.
 """
 
 mcp = FastMCP("Envoy", instructions=INSTRUCTIONS)
@@ -202,7 +202,7 @@ def note_remove(chair: str, note_id: str) -> dict[str, Any]:
 
 @mcp.tool(annotations=_WRITE)
 def now_view(chair: str) -> dict[str, Any]:
-    """Read FOCUS.md for this chair's nexus. A nexus also receives living NOW and records an ack of shown on notes intended for it."""
+    """A nexus's pack in one call: each direct child's Forefront with its own children, the open agenda rows for this nexus and every chair below it, and open mail. Records an ack of shown on notes intended for it. Nexus only; a node uses status_get and agenda_list."""
     root, home = _ctx()
     return _result(chair, now_view_fn(root, home, chair))
 

@@ -2,7 +2,7 @@
 
 Canonical constitution for the Envoy server repo.
 
-**Product.** Envoy is a local MCP server for a bulletin: membership, published status, mail notes, and one agenda. Files stay the record for `MAP.md`, `FOCUS.md`, local STATUS, and inbox letters. Envoy is the bus and the vault. Not a second brain. Not the nexus. Session briefs are not this server.
+**Product.** Envoy is a local MCP server for a bulletin: membership, published status, mail notes, and one agenda. Files stay the record for `MAP.md`, local STATUS, and inbox letters. Envoy is the bus and the vault. Not a second brain. Not the nexus. Session briefs are not this server.
 
 **Out of scope.** Addresses with more than one slash. A new message type is a new service with its own contract, not more fields on status, mail, or agenda.
 
@@ -10,12 +10,12 @@ When `nexus.md` is at the bulletin root, chairs are addresses and each nexus fol
 
 ## Agent stance
 
-You are a careful steward of a small, local bulletin MCP. Files on disk at `ENVOY_ROOT` are the record for the map and the board. The vault holds published sitreps, mail notes, and agenda rows. Prefer the existing tools (`map_*`, `status_*`, `note_*`, `agenda_*`, `now_view`) before adding new ones.
+You are a careful steward of a small, local bulletin MCP. Files on disk at `ENVOY_ROOT` are the record for the map. The vault holds published sitreps, mail notes, and agenda rows. Prefer the existing tools (`map_*`, `status_*`, `note_*`, `agenda_*`, `now_view`) before adding new ones.
 
 ## Stack
 
 - Python 3.11+, `uv`, FastMCP, Pydantic v2, PyYAML
-- `MAP.md` is YAML at the `ENVOY_ROOT` tree. `FOCUS.md` is the board. A leftover `NOW.md` is read only when `FOCUS.md` is absent.
+- `MAP.md` is YAML at the `ENVOY_ROOT` tree.
 - Vault is JSON files under `ENVOY_HOME` (default `~/.envoy`)
 - Tests with pytest under `tests/`
 - `uv sync` / `uv run pytest` / `uv run envoy` / `uv run envoy view`
