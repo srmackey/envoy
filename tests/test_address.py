@@ -112,7 +112,9 @@ def test_unique_bare_name_and_root_alias(tmp_path: Path, home: Path) -> None:
 
     child = status_get(root, home, "harbor", node="pier/skiff")
     assert child["error"] == "forbidden"
-    parent = status_get(root, home, "nexus", node="skiff")
+    grandparent = status_get(root, home, "nexus", node="skiff")
+    assert grandparent["error"] == "forbidden"
+    parent = status_get(root, home, "pier", node="skiff")
     assert parent["ok"] is True
     assert parent["document"]["node"] == "pier/skiff"
 

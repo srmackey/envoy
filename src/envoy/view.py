@@ -1,12 +1,12 @@
 """Read-only snapshot for the local page.
 
-One call returns the whole tree with a health verdict per chair, the board of
-the nexus in view, what under it needs the principal, what an agent can clear
+One call returns the whole tree with a health verdict per chair, the agenda
+under the nexus in view, what under it needs the principal, what an agent can clear
 on its own, and a briefing for the chair that is open. Cards about the open
 chair travel with its briefing, and the nexus keeps the rest. Every signal
 carries who clears it and how. The page displays it and decides nothing.
 
-It reads the board, the roster, published sitreps, the local status file,
+It reads the agenda, the roster, published sitreps, the local status file,
 pending inbox files, desk files, and settle-pass leftovers. It never lists mail
 notes, so a refresh does not mark a note seen.
 """
@@ -23,10 +23,10 @@ from typing import Any
 import yaml
 
 from envoy.address import Nexus, Tree, load_tree, resolve
+from envoy.agenda_store import BUCKETS, arrange, open_rows, row_chair, under
 from envoy.mapfile import Chair, map_list, open_chair
 from envoy.notes_store import mail_outstanding
-from envoy.now import now_view
-from envoy.status_store import status_get
+from envoy.status_store import read_status
 
 _SKIP_INBOX = {"_log.md", "README.md"}
 _SKIP_DESK = {"README.md", "desktop.ini", "Thumbs.db"}
@@ -50,8 +50,6 @@ _WAIT_FIELDS = ("surface", "line", "why")
 _CLASS = {
     "date_passed": "needs_you",
     "waiting": "needs_you",
-    "unaccounted": "needs_you",
-    "always_on": "needs_you",
     "inbox": "notice",
     "drift": "housekeeping",
     "mail": "housekeeping",
@@ -64,21 +62,17 @@ _RANK = {"housekeeping": 1, "needs_you": 2}
 # the folder to run it in. On its own, Envoy says the same job in plain words.
 _SETTLE_ALL = " /settle-pass all from {top} clears every chair at once."
 _NAMED = {
-    "date_passed": ("weekly review", "board", "Run weekly review in {board}: finish, re-date, or drop the line."),
+    "date_passed": (None, "chair", "Close the item or give it a new date, from {chair} or from {top}."),
     "waiting": (None, "held", "Open a session in {held}. The settle-wait report comes up at the start: resolve it there, or change the line in {chair}."),
     "inbox": ("process the inbox", "chair", "Say process the inbox in {chair}."),
-    "unaccounted": ("weekly review", "board", "Run weekly review in {board} to change the line, or work in {chair} until its Forefront carries it."),
-    "always_on": ("weekly review", "board", "Run weekly review in {board} and give {chair} a line this week."),
     "drift": ("/settle", "chair", "Run /settle in {chair} to republish its sitrep from the status file." + _SETTLE_ALL),
     "mail": ("/settle", "chair", "Run /settle in {chair} so the chair sees its mail." + _SETTLE_ALL),
     "no_sitrep": ("/settle", "chair", "Run /settle in {chair} to write its status file and publish it." + _SETTLE_ALL),
 }
 _PLAIN = {
-    "date_passed": "Finish, re-date, or drop the board line.",
+    "date_passed": "Close the item or give it a new date.",
     "waiting": "Resolve the item, or change the line it names.",
     "inbox": "Process the letters in this chair's inbox.",
-    "unaccounted": "Change the board line, or work the chair until its Forefront carries it.",
-    "always_on": "Give this chair a line on this week's board.",
     "drift": "Republish this chair's sitrep from its status file.",
     "mail": "Have this chair list its mail so the note is marked seen.",
     "no_sitrep": "Write this chair's status file and publish it.",
@@ -104,17 +98,14 @@ def snapshot(
     chairs = _tree(root, home, tree, top, today, waiting)
     index = {entry["address"]: entry for entry in _walk(chairs)}
     titles = {address: entry["title"] for address, entry in index.items()}
-    boards = {
-        address: _board(root, home, tree, address, today, titles)
-        for address, entry in index.items()
-        if entry["kind"] == "nexus"
-    }
-    board = boards.get(view) or _board(root, home, tree, view, today, titles)
+    rows = open_rows(root, home)
+    nexus_view = open_chair(root, view, home)
+    here_rows = under(root, home, nexus_view, rows) if nexus_view is not None else []
     guide = _Guide(root, home, tree, top)
-    cards = _cards(index, boards, waiting, guide)
+    cards = _cards(index, _agenda(root, home, index, top, rows, today), waiting, guide)
     _rank_chairs(index, cards)
-    under = {entry["address"] for entry in _walk([index[view]])} if view in index else set()
-    here = [card for card in cards if _within(card, under)]
+    inside = {entry["address"] for entry in _walk([index[view]])} if view in index else set()
+    here = [card for card in cards if _within(card, inside)]
     needs = [card for card in here if card["class"] in ("needs_you", "notice")]
     chores = [card for card in here if card["class"] == "housekeeping"]
     briefing = node_detail(root, home, view, selected.address)
@@ -135,8 +126,7 @@ def snapshot(
         "path": _path(index, chairs, selected.address),
         "tree": chairs,
         "nexus": nexus or None,
-        "board": board,
-        "next": _next(board),
+        "agenda": _agenda(root, home, index, top, here_rows, today),
         "attention": needs,
         "housekeeping": _housekeeping(chores, guide, view),
         "briefing": briefing,
@@ -159,10 +149,8 @@ def node_detail(root: Path, home: Path, chair: str, node: str) -> dict[str, Any]
     target = open_chair(root, node, home)
     if caller is None or target is None:
         return {"ok": False, "error": "unknown_chair"}
-    got = status_get(root, home, chair, node)
-    if got.get("error") == "forbidden":
-        return got
-    published = got.get("document") if got.get("ok") else None
+    # The view page is the principal's own, so it reads every chair.
+    published = read_status(root, home, target.address)
     local = read_local_status(target)
     sensitive = _sensitive(root, target.address)
     # A sensitive chair publishes a thinner sitrep on purpose, so the two copies
@@ -243,20 +231,20 @@ def _tree(
     waiting: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
     if tree is None:
-        entry = _entry(root, home, top, top, "nexus", "nexus", False, "active", False, today)
+        entry = _entry(root, home, top, top, "nexus", "nexus", False, "active", today)
         names = [str(item.get("name") or "") for item in map_list(root, top).get("entries") or []]
         entry["children"] = [
-            _entry(root, home, top, name, name, "node", False, "active", False, today)
+            _entry(root, home, top, name, name, "node", False, "active", today)
             for name in names
             if name and name != top
         ]
         return [entry]
 
-    def build(nexus: Nexus, status: str, always_on: bool, services: tuple[str, ...] | None) -> dict[str, Any]:
+    def build(nexus: Nexus, status: str, services: tuple[str, ...] | None) -> dict[str, Any]:
         address = nexus.name.casefold()
         entry = _entry(
             root, home, top, address, nexus.name, "nexus",
-            nexus.sensitive, status, always_on, today,
+            nexus.sensitive, status, today,
             services=services, waiting=waiting,
         )
         children: list[dict[str, Any]] = []
@@ -264,19 +252,19 @@ def _tree(
             if row.kind == "nexus":
                 child = _child_nexus(tree, nexus, row.path)
                 if child is not None:
-                    children.append(build(child, row.status, row.always_on, row.services))
+                    children.append(build(child, row.status, row.services))
                 continue
             children.append(
                 _entry(
                     root, home, top, f"{address}/{row.name.casefold()}", row.name, "node",
-                    row.sensitive or nexus.sensitive, row.status, row.always_on, today,
+                    row.sensitive or nexus.sensitive, row.status, today,
                     services=row.services, waiting=waiting,
                 )
             )
         entry["children"] = children
         return entry
 
-    return [build(tree.top, "active", False, None)]
+    return [build(tree.top, "active", None)]
 
 
 def _child_nexus(tree: Tree, parent: Nexus, rel: str) -> Nexus | None:
@@ -297,7 +285,6 @@ def _entry(
     kind: str,
     sensitive: bool,
     status: str,
-    always_on: bool,
     today: date,
     *,
     services: tuple[str, ...] | None = None,
@@ -310,8 +297,8 @@ def _entry(
     mail = 0
     desk = 0
     if target is not None:
-        got = status_get(root, home, top, target.address)
-        published = got.get("document") if got.get("ok") else None
+        # The view page is the principal's own, so it reads every chair.
+        published = read_status(root, home, target.address)
         local = read_local_status(target)
         inbox = count_inbox(target)
         mail = len(mail_outstanding(target.home, target.address)["mail_unacked_for_me"])
@@ -326,7 +313,6 @@ def _entry(
         "kind": kind,
         "sensitive": sensitive,
         "status": status,
-        "always_on": always_on,
         "forefront": str(doc.get("forefront") or ""),
         "health": _health(
             published, local, inbox, mail, today,
@@ -563,7 +549,6 @@ class _Guide:
         passes = card.get("passes") or []
         places = {
             "chair": self.folder(card.get("address")) or card.get("title") or card.get("node") or "the chair",
-            "board": self.folder(card.get("board")),
             "held": self.folder(passes[0]["from"] if passes else card.get("address")),
             "top": self.folder(self.top),
         }
@@ -580,14 +565,14 @@ def _shown(root: Path, folder: Path) -> str:
 
 def _cards(
     index: dict[str, dict[str, Any]],
-    boards: dict[str, dict[str, Any]],
+    agenda: dict[str, Any],
     waiting: dict[str, dict[str, Any]],
     guide: _Guide,
 ) -> list[dict[str, Any]]:
     """One card per thing to clear, carrying every reason and how each one clears.
 
-    A board line is one thing; a chair is another, and a chair's signals split by
-    who clears them. Each nexus contributes its own board, so a line is read once.
+    An agenda item is one thing; a chair is another, and a chair's signals split by
+    who clears them.
     """
     cards: dict[tuple, dict[str, Any]] = {}
 
@@ -597,24 +582,8 @@ def _cards(
         if kind not in card["kinds"]:
             card["kinds"].append(kind)
 
-    for address, board in boards.items():
-        sections = board.get("sections") or []
-        if sections:
-            own = sections[-1]
-            for when in ("this_week", "later"):
-                for row in own[when]:
-                    key = ("line", row["text"], row["node"])
-                    fields = {**row, "board": address}
-                    if row["days"] is not None and row["days"] < 0:
-                        add(key, "date_passed", fields)
-                    if row["state"] == "unaccounted":
-                        add(key, "unaccounted", fields)
-        always_on = zip(board.get("always_on_missing") or [], board.get("always_on_titles") or [])
-        for name, title in always_on:
-            add(
-                ("always_on", address, name), "always_on",
-                {"node": name, "title": title, "address": None, "sensitive": False, "board": address},
-            )
+    for row in agenda["calendar"]["overdue"]:
+        add(("agenda", row["id"]), "date_passed", row)
     for entry in index.values():
         health = entry["health"]
         base = {
@@ -644,7 +613,7 @@ def _cards(
 def _rank_chairs(index: dict[str, dict[str, Any]], cards: list[dict[str, Any]]) -> None:
     """A chair's dot shows the most urgent class among the cards about it."""
     for card in cards:
-        entry = index.get(card.get("address") or card.get("board") or "")
+        entry = index.get(card.get("address") or "")
         if entry is None or card["class"] not in _RANK:
             continue
         health = entry["health"]
@@ -652,9 +621,8 @@ def _rank_chairs(index: dict[str, dict[str, Any]], cards: list[dict[str, Any]]) 
             health["state"] = card["class"]
 
 
-def _within(card: dict[str, Any], under: set[str]) -> bool:
-    address = card.get("address")
-    return (address in under) if address else (card.get("board") in under)
+def _within(card: dict[str, Any], inside: set[str]) -> bool:
+    return card.get("address") in inside
 
 
 def _housekeeping(chores: list[dict[str, Any]], guide: _Guide, view: str) -> dict[str, Any]:
@@ -673,91 +641,44 @@ def _housekeeping(chores: list[dict[str, Any]], guide: _Guide, view: str) -> dic
     return {"count": len(chairs), "cards": chores, "fix": fix}
 
 
-# The board ----------------------------------------------------------------
+# The agenda ---------------------------------------------------------------
 
 
-def _board(
+def _agenda(
     root: Path,
     home: Path,
-    tree: Tree | None,
-    view: str,
+    index: dict[str, dict[str, Any]],
+    top: str,
+    rows: list[dict[str, Any]],
     today: date,
-    titles: dict[str, str],
 ) -> dict[str, Any]:
-    snap = now_view(root, home, view, read_only=True)
-    if snap.get("error") == "missing_now":
-        return {"nexus": view, "missing": True, "sections": [], "always_on_missing": [], "always_on_titles": []}
-    if not snap.get("ok"):
+    """Open agenda rows as the page shows them, each on the chair that finishes it."""
+
+    def item(row: dict[str, Any]) -> dict[str, Any]:
+        chair = open_chair(root, row_chair(row), home)
+        # A row whose chair has left the roster is still the root's to close.
+        entry = index.get(chair.address if chair else "") or index[top]
+        due = _day(str(row.get("due") or ""))
+        last = _day(str(row.get("until") or "")) or due
         return {
-            "nexus": view, "missing": True, "sections": [],
-            "always_on_missing": [], "always_on_titles": [], "error": snap.get("error"),
+            "id": row["id"],
+            "text": row["text"],
+            "node": entry["name"],
+            "title": entry["title"],
+            "address": entry["address"],
+            "sensitive": entry["sensitive"],
+            "due": row.get("due"),
+            "until": row.get("until"),
+            "days": (due - today).days if due else None,
+            "last_days": (last - today).days if last else None,
         }
-    states = {(row["text"], row["node"]): row["state"] for row in snap.get("reconcile") or []}
-    sections: list[dict[str, Any]] = []
-    focus = snap.get("focus")
-    if focus:
-        name = str(focus.get("node") or "")
-        sensitive = _sensitive_name(tree, name)
-        sections.append(_section(tree, titles, name, sensitive, focus, states, today))
-    view_sensitive = _sensitive_name(tree, view)
-    sections.append(_section(tree, titles, view, view_sensitive, snap.get("now") or {}, states, today))
-    always_on = [str(name) for name in snap.get("always_on_missing") or []]
+
+    found = arrange(rows, today)
     return {
-        "nexus": view,
-        "missing": False,
-        "sections": sections,
-        "always_on_missing": always_on,
-        "always_on_titles": [_titled(tree, titles, name) for name in always_on],
+        "counts": found["counts"],
+        "calendar": {name: [item(row) for row in found["calendar"][name]] for name in BUCKETS},
+        "tasks": [item(row) for row in found["tasks"]],
     }
-
-
-def _section(
-    tree: Tree | None,
-    titles: dict[str, str],
-    name: str,
-    sensitive: bool,
-    parsed: dict[str, Any],
-    states: dict[tuple[str, str], str],
-    today: date,
-) -> dict[str, Any]:
-    def items(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = []
-        for row in rows or []:
-            node = row.get("node")
-            located = resolve(tree, node, root_alias=True) if tree is not None and node else None
-            due = _day(str(row.get("due") or ""))
-            out.append({
-                "text": row["text"],
-                "node": node,
-                "title": titles.get(located.address, node) if located else node,
-                "address": located.address if located else None,
-                "due": row.get("due"),
-                "days": (due - today).days if due else None,
-                "state": states.get((row["text"], node)) if node else None,
-                "sensitive": sensitive or bool(located and located.sensitive),
-            })
-        return out
-
-    return {
-        "name": name,
-        "title": _titled(tree, titles, name),
-        "sensitive": sensitive,
-        "updated": parsed.get("updated") or "",
-        "this_week": items(parsed.get("this_week") or []),
-        "later": items(parsed.get("later") or []),
-    }
-
-
-def _titled(tree: Tree | None, titles: dict[str, str], name: str) -> str:
-    located = resolve(tree, name, root_alias=True) if tree is not None and name else None
-    return titles.get(located.address, name) if located else name
-
-
-def _next(board: dict[str, Any]) -> dict[str, Any] | None:
-    for section in board.get("sections") or []:
-        if section["this_week"]:
-            return {**section["this_week"][0], "board": section["name"]}
-    return None
 
 
 # Status files -------------------------------------------------------------
@@ -768,13 +689,6 @@ def _sensitive(root: Path, address: str) -> bool:
     if tree is None:
         return False
     located = resolve(tree, address, root_alias=True)
-    return bool(located and located.sensitive)
-
-
-def _sensitive_name(tree: Tree | None, name: str) -> bool:
-    if tree is None or not name:
-        return False
-    located = resolve(tree, name, root_alias=True)
     return bool(located and located.sensitive)
 
 

@@ -43,15 +43,6 @@ const icon = {
 
 // Words ----------------------------------------------------------------------
 
-const STATE = {
-  current: { text: "matches its Forefront", tone: "good" },
-  accounted: { text: "in its trail", tone: "good" },
-  satisfied: { text: "done per repo", tone: "good" },
-  unaccounted: { text: "not in its sitrep", tone: "needs_you" },
-  awaiting: { text: "waiting on it", tone: "quiet" },
-  no_trail: { text: "no sitrep", tone: "quiet" },
-};
-
 // A chair's state and each signal are named for the state, not the deficit.
 const HEALTH = {
   up_to_date: "Up to date",
@@ -61,11 +52,9 @@ const HEALTH = {
 };
 
 const KIND = {
-  date_passed: "Board date passed",
+  date_passed: "Date passed",
   waiting: "Left by a settle pass",
   inbox: "Inbox",
-  unaccounted: "Not in its sitrep",
-  always_on: "No line this week",
   drift: "Sitrep differs",
   mail: "Unseen mail",
   no_sitrep: "No sitrep yet",
@@ -89,9 +78,12 @@ function shortDate(iso) {
 }
 
 // A coming date is plain state. Only a date that has passed takes a color.
-function dueText(days, due) {
+// A window counts as passed only after its last day.
+function dueText({ days, due, until, last_days: last }) {
   if (days === null || days === undefined) return null;
-  if (days < 0) return { text: `date passed, ${shortDate(due)}`, tone: "needs_you" };
+  if (last < 0) return { text: `date passed, ${shortDate(until || due)}`, tone: "needs_you" };
+  if (until && days <= 0) return { text: `now through ${shortDate(until)}`, tone: "quiet" };
+  if (until) return { text: `${shortDate(due)} to ${shortDate(until)}`, tone: "quiet" };
   if (days === 0) return { text: "due today", tone: "quiet" };
   if (days === 1) return { text: "due tomorrow", tone: "quiet" };
   return { text: `due ${shortDate(due)}`, tone: "quiet" };
@@ -107,17 +99,13 @@ function ageText(days) {
 function reason(item, kind) {
   switch (kind) {
     case "date_passed":
-      return item.due ? `dated ${shortDate(item.due)}` : "";
+      return item.due ? `dated ${shortDate(item.until || item.due)}` : "";
     case "waiting": {
       const day = item.passes?.[0]?.date;
       return plural(item.waiting, "item") + (day ? ` from the pass on ${shortDate(day)}` : "");
     }
     case "inbox":
       return plural(item.inbox, "letter") + " in the inbox";
-    case "unaccounted":
-      return `not in ${item.title || item.node}'s sitrep`;
-    case "always_on":
-      return "always-on, no line this week";
     case "drift":
       return "published sitrep differs from the status file";
     case "mail":
@@ -131,7 +119,7 @@ function reason(item, kind) {
 
 function cardDetail(item, own = false) {
   const reasons = item.kinds.map((kind) => reason(item, kind)).filter(Boolean);
-  if (!own && item.text && item.node && !item.kinds.includes("unaccounted")) reasons.push(item.title || item.node);
+  if (!own && item.text && item.node) reasons.push(item.title || item.node);
   return reasons.join(" · ");
 }
 
@@ -187,14 +175,9 @@ function Chip({ tone = "", children, onClick, title }) {
   return html`<span class=${"chip " + tone} title=${title}>${children}</span>`;
 }
 
-function DueChip({ days, due }) {
-  const info = dueText(days, due);
+function DueChip({ item }) {
+  const info = dueText(item);
   return info ? html`<${Chip} tone=${info.tone}>${icon.clock}${info.text}<//>` : null;
-}
-
-function StateChip({ state }) {
-  const info = STATE[state];
-  return info ? html`<${Chip} tone=${info.tone}>${info.text}<//>` : null;
 }
 
 function NodeChip({ item, go }) {
@@ -411,7 +394,7 @@ function Needs({ items, go, own = false, cap = 0, showSensitive }) {
   const [all, setAll] = useState(false);
   const shown = cap && !all ? items.slice(0, cap) : items;
   return html`<ul class="needs">
-      ${shown.map((item) => html`<li key=${[item.kind, item.address || item.node, item.text].join("|")}>
+      ${shown.map((item) => html`<li key=${item.id || [item.kind, item.address].join("|")}>
         <${NeedRow} item=${item} go=${go} own=${own} showSensitive=${showSensitive} />
       </li>`)}
     </ul>
@@ -438,43 +421,35 @@ function Chores({ chores, go, showSensitive }) {
   </div>`;
 }
 
-function BoardItem({ item, next, go, showSensitive }) {
+function AgendaItem({ item, go, showSensitive }) {
   return html`<li>
     <div>
       <p class="text"><${Veil} on=${item.sensitive} show=${showSensitive} inline><${Fmt} text=${item.text} /><//></p>
-      <div class="chips">
-        ${next ? html`<${Chip} tone="good">Next move<//>` : null}
-        <${NodeChip} item=${item} go=${go} />
-        <${DueChip} days=${item.days} due=${item.due} />
-        <${StateChip} state=${item.state} />
-      </div>
+      <div class="chips"><${DueChip} item=${item} /><${NodeChip} item=${item} go=${go} /></div>
     </div>
   </li>`;
 }
 
-function Board({ board, next, go, showSensitive }) {
-  if (!board || board.missing) {
-    return html`<div class="block"><h3 class="section-title">This week</h3>
-      <p class="quiet">No FOCUS.md for ${board?.nexus || "this nexus"} yet.</p></div>`;
-  }
-  return html`${board.sections.map((section) => html`<div class="block" key=${section.name}>
-      <h3 class="section-title">${section.name === board.nexus ? "This week" : `${section.title || section.name} · this week`}
-        ${section.sensitive ? html`<span class="lock" title="Sensitive">${icon.lock}</span>` : null}</h3>
-      ${section.this_week.length
-        ? html`<ol class="week">${section.this_week.map((item, i) => html`<${BoardItem} key=${i + item.text} item=${item}
-            next=${i === 0 && next?.board === section.name} go=${go} showSensitive=${showSensitive} />`)}</ol>`
-        : html`<p class="quiet">Nothing is ranked this week.</p>`}
-      ${section.later.length
-        ? html`<details class="later"><summary>Later · ${section.later.length}</summary>
-            <ul>${section.later.map((item, i) => html`<li key=${i + item.text}>
-              <p class="text"><${Veil} on=${item.sensitive} show=${showSensitive} inline><${Fmt} text=${item.text} /><//></p>
-              <div class="chips"><${NodeChip} item=${item} go=${go} /><${DueChip} days=${item.days} due=${item.due} /></div>
-            </li>`)}</ul></details>`
+// Dated items by when they come due, then the todos in your order.
+function Agenda({ agenda, go, showSensitive }) {
+  const { overdue, due_soon: soon, before_sunday: sunday, next_week: week, later } = agenda.calendar;
+  const coming = [...overdue, ...soon, ...sunday, ...week];
+  const rows = (items) => items.map((item) => html`<${AgendaItem} key=${item.id} item=${item} go=${go} showSensitive=${showSensitive} />`);
+  return html`<div class="block">
+      <h3 class="section-title">Coming up</h3>
+      ${coming.length
+        ? html`<ul class="agenda">${rows(coming)}</ul>`
+        : html`<p class="quiet">Nothing is dated through next week.</p>`}
+      ${later.length
+        ? html`<details class="later"><summary>Later · ${later.length}</summary><ul class="agenda">${rows(later)}</ul></details>`
         : null}
-    </div>`)}
-    ${board.always_on_missing.length
-      ? html`<p class="gap">Always-on with no line this week: ${(board.always_on_titles || board.always_on_missing).join(", ")}</p>`
-      : null}`;
+    </div>
+    <div class="block">
+      <h3 class="section-title">Todos ${agenda.tasks.length ? html`<span class="count">${agenda.tasks.length}</span>` : null}</h3>
+      ${agenda.tasks.length
+        ? html`<ol class="agenda ranked">${rows(agenda.tasks)}</ol>`
+        : html`<p class="quiet">No todos.</p>`}
+    </div>`;
 }
 
 function Value({ value }) {
@@ -570,7 +545,7 @@ function ChairCard({ brief, go, showSensitive }) {
   </section>`;
 }
 
-// The nexus in view stays in sight, smaller: what an agent can tidy, its board,
+// The nexus in view stays in sight, smaller: what an agent can tidy, the agenda under it,
 // and whatever else under it needs you.
 function NexusCard({ snap, go, showSensitive }) {
   const nexus = snap.nexus || { address: snap.view, name: snap.view };
@@ -578,7 +553,7 @@ function NexusCard({ snap, go, showSensitive }) {
   const items = snap.attention || [];
   return html`<section class="panel nexus-card">
     <header class="nexus-head">
-      <p class="eyebrow">${self ? "Its board" : "Nexus"}
+      <p class="eyebrow">${self ? "Its agenda" : "Nexus"}
         ${nexus.sensitive ? html`<span class="lock" title="Sensitive">${icon.lock}</span>` : null}</p>
       ${self
         ? html`<h2>${nexus.title || nexus.address}</h2>`
@@ -588,7 +563,7 @@ function NexusCard({ snap, go, showSensitive }) {
         : null}
     </header>
     <${Chores} chores=${snap.housekeeping} go=${go} showSensitive=${showSensitive} />
-    <${Board} board=${snap.board} next=${snap.next} go=${go} showSensitive=${showSensitive} />
+    <${Agenda} agenda=${snap.agenda} go=${go} showSensitive=${showSensitive} />
     <div class="block">
       <h3 class="section-title">Needs you ${items.length ? html`<span class="count">${items.length}</span>` : null}</h3>
       ${items.length

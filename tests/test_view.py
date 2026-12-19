@@ -12,6 +12,7 @@ from pathlib import Path
 
 from tests.conftest import write_map, write_project
 
+from envoy.agenda_store import agenda_post
 from envoy.notes_store import note_post
 from envoy.status_store import status_put
 from envoy.view import node_detail, snapshot
@@ -24,7 +25,6 @@ def _coast(tmp_path: Path, *, harbor_sensitive: bool = False) -> Path:
     (root / "nexus.md").write_text(
         "\n".join([
             "# nexus: coast",
-            "focus: harbor",
             "",
             "| Node | Path | Kind | Status | Sensitive | Always-on | Services | Triggers |",
             "|---|---|---|---|---|---|---|---|",
@@ -50,17 +50,9 @@ def _coast(tmp_path: Path, *, harbor_sensitive: bool = False) -> Path:
     (root / "ledger").mkdir()
     for folder in (root, root / "ledger", harbor / "dock"):
         (folder / "project.yaml").write_text(
-            "services:\n- status\n- mail\n",
+            "services:\n- status\n- mail\n- agenda\n",
             encoding="utf-8",
         )
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-10-03\n\n## This week\n\n1. **Mind the ledger** · due: 2026-10-04 · node: ledger\n",
-        encoding="utf-8",
-    )
-    (harbor / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-10-03\n\n## This week\n\n1. **Paint the dock** · due: none · node: dock\n",
-        encoding="utf-8",
-    )
     return root
 
 
@@ -113,44 +105,60 @@ def _health(snap: dict, address: str) -> dict:
     return entry["health"]
 
 
-def test_snapshot_reads_tree_board_and_next_move(tmp_path: Path, home: Path) -> None:
+def test_snapshot_reads_tree_and_agenda(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    status_put(root, home, "ledger", "Count the tide", ["counted"], [], [])
+    agenda_post(root, home, "coast/ledger", "Mind the ledger", due="2026-10-04")
+    agenda_post(root, home, "coast", "Paint the dock", node="harbor/dock")
+    agenda_post(root, home, "coast", "Sweep the quay")
     snap = snapshot(root, home, "coast", today=date(2026, 10, 3))
     assert snap["ok"] is True
     assert snap["chair"] == "coast"
     assert snap["view"] == "coast"
     assert _addresses(snap["tree"]) == ["coast", "harbor", "harbor/dock", "coast/ledger"]
     assert snap["tree"][0]["children"][0]["kind"] == "nexus"
-    first, second = snap["board"]["sections"]
-    assert first["name"] == "harbor"
-    assert first["this_week"][0]["text"] == "Paint the dock"
-    assert second["name"] == "coast"
-    ledger = second["this_week"][0]
-    assert ledger["address"] == "coast/ledger"
-    assert ledger["days"] == 1
-    assert ledger["state"] == "unaccounted"
-    assert snap["next"]["text"] == "Paint the dock"
-    assert snap["next"]["board"] == "harbor"
+    (ledger,) = snap["agenda"]["calendar"]["due_soon"]
+    assert (ledger["text"], ledger["address"], ledger["days"]) == ("Mind the ledger", "coast/ledger", 1)
+    # A row belongs to the chair it was posted for, not the one that posted it.
+    assert [(t["text"], t["address"]) for t in snap["agenda"]["tasks"]] == [
+        ("Paint the dock", "harbor/dock"), ("Sweep the quay", "coast"),
+    ]
     # Due tomorrow is state on the line, not a signal.
-    assert snap["attention"][0]["kinds"] == ["unaccounted"]
-    assert snap["attention"][0]["address"] == "coast/ledger"
-    assert "mail" not in snap
+    assert not [card for card in snap["attention"] if card["kind"] == "date_passed"]
+    assert "mail" not in snap and "board" not in snap
 
 
-def test_a_line_the_principal_waits_on_does_not_need_them(tmp_path: Path, home: Path) -> None:
+def test_a_window_passes_after_its_last_day(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-10-03\n\n## This week\n\n"
-        "1. **Hear back on the ledger** · due: none · node: ledger · waiting\n",
-        encoding="utf-8",
-    )
-    status_put(root, home, "ledger", "Count the tide", ["counted"], [], [])
+    agenda_post(root, home, "coast/ledger", "Count the tide", due="2026-10-01", until="2026-10-03")
+
+    def passed(day: int) -> list[dict]:
+        snap = snapshot(root, home, "coast", today=date(2026, 10, day))
+        return [card for card in snap["attention"] if card["kind"] == "date_passed"]
+
+    assert passed(3) == []
+    assert [card["last_days"] for card in passed(4)] == [-1]
+
+
+def test_a_nexus_shows_only_the_agenda_under_it(tmp_path: Path, home: Path) -> None:
+    root = _coast(tmp_path)
+    agenda_post(root, home, "coast", "Sweep the quay", due="2026-10-01")
+    agenda_post(root, home, "harbor/dock", "Paint the dock")
+    snap = snapshot(root, home, "harbor", today=date(2026, 10, 3))
+    assert snap["agenda"]["counts"]["overdue"] == 0
+    assert [row["text"] for row in snap["agenda"]["tasks"]] == ["Paint the dock"]
+    assert not [card for card in snap["attention"] if card["kind"] == "date_passed"]
+
+
+def test_a_row_whose_chair_left_the_roster_falls_to_the_root(tmp_path: Path, home: Path) -> None:
+    root = _coast(tmp_path)
+    agenda_post(root, home, "coast/ledger", "Count the tide", due="2026-10-01")
+    roster = root / "nexus.md"
+    kept = [line for line in roster.read_text(encoding="utf-8").splitlines() if "ledger" not in line]
+    roster.write_text("\n".join(kept) + "\n", encoding="utf-8")
     snap = snapshot(root, home, "coast", today=date(2026, 10, 3))
-    line = snap["board"]["sections"][-1]["this_week"][0]
-    assert line["state"] == "awaiting"
-    assert not [card for card in snap["attention"] if card.get("address") == "coast/ledger"]
-    assert _health(snap, "coast/ledger")["state"] != "needs_you"
+    (row,) = snap["agenda"]["calendar"]["overdue"]
+    assert row["address"] == "coast"
+    assert _health(snap, "coast")["state"] == "needs_you"
 
 
 def test_a_node_is_viewed_from_its_nexus(tmp_path: Path, home: Path) -> None:
@@ -164,7 +172,6 @@ def test_a_node_is_viewed_from_its_nexus(tmp_path: Path, home: Path) -> None:
     deep = snapshot(root, home, "dock")
     assert deep["view"] == "harbor"
     assert [step["name"] for step in deep["path"]] == ["coast", "harbor", "dock"]
-    assert [section["name"] for section in deep["board"]["sections"]] == ["harbor"]
 
 
 def test_the_open_chair_keeps_its_own_cards(tmp_path: Path, home: Path) -> None:
@@ -175,24 +182,25 @@ def test_the_open_chair_keeps_its_own_cards(tmp_path: Path, home: Path) -> None:
     (inbox / "letter.md").write_text("hello\n", encoding="utf-8")
     snap = snapshot(root, home, "ledger", today=date(2026, 10, 3))
     own = snap["briefing"]["attention"]
-    assert sorted(card["kinds"] for card in own) == [["inbox"], ["unaccounted"]]
+    assert sorted(card["kinds"] for card in own) == [["inbox"]]
     assert {card["address"] for card in own} == {"coast/ledger"}
     assert not [card for card in snap["attention"] if card.get("address") == "coast/ledger"]
     assert snap["nexus"]["address"] == "coast"
     assert "children" not in snap["nexus"]
     top = snapshot(root, home, "coast", today=date(2026, 10, 3))
     assert top["briefing"]["attention"] == []
-    assert len([card for card in top["attention"] if card.get("address") == "coast/ledger"]) == 2
+    assert len([card for card in top["attention"] if card.get("address") == "coast/ledger"]) == 1
 
 
 def test_titles_come_from_project_yaml(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    write_project(root / "ledger", {"name": "ledger", "title": "The Tide Ledger", "services": ["status", "mail"]})
-    write_project(root, {"name": "coast", "title": "Coast Office", "services": ["status", "mail"]})
+    write_project(root / "ledger", {"name": "ledger", "title": "The Tide Ledger", "services": ["status", "mail", "agenda"]})
+    write_project(root, {"name": "coast", "title": "Coast Office", "services": ["status", "mail", "agenda"]})
     status_put(root, home, "ledger", "Count the tide", ["counted"], [], [])
     inbox = root / "ledger" / "inbox"
     inbox.mkdir()
     (inbox / "letter.md").write_text("hello\n", encoding="utf-8")
+    agenda_post(root, home, "coast", "Mind the ledger", node="coast/ledger")
     snap = snapshot(root, home, "ledger", today=date(2026, 10, 3))
     coast = snap["tree"][0]
     assert (coast["name"], coast["title"]) == ("coast", "Coast Office")
@@ -201,9 +209,7 @@ def test_titles_come_from_project_yaml(tmp_path: Path, home: Path) -> None:
     assert [step["title"] for step in snap["path"]] == ["Coast Office", "The Tide Ledger"]
     assert snap["briefing"]["title"] == "The Tide Ledger"
     assert snap["nexus"]["title"] == "Coast Office"
-    harbor, own = snap["board"]["sections"]
-    assert (harbor["title"], own["title"]) == ("harbor", "Coast Office")
-    assert own["this_week"][0]["title"] == "The Tide Ledger"
+    assert snap["agenda"]["tasks"][0]["title"] == "The Tide Ledger"
     assert {card["title"] for card in snap["briefing"]["attention"]} == {"The Tide Ledger"}
 
 
@@ -276,8 +282,6 @@ def test_markup_alone_is_not_drift(tmp_path: Path, home: Path) -> None:
 
 def test_age_and_forefront_dates_are_not_signals(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    for board in (root / "FOCUS.md", root / "harbor" / "FOCUS.md"):
-        board.write_text("# FOCUS\nupdated: 2026-10-03\n\n## This week\n", encoding="utf-8")
     status_put(root, home, "ledger", "Count the tide", [], [], [])
     status_put(root, home, "dock", "Paint before 2020-01-01, see `specs/2020-01-01-paint.md`", [], [], [])
     later = snapshot(root, home, "coast", today=date.today() + timedelta(days=30))
@@ -291,8 +295,6 @@ def test_age_and_forefront_dates_are_not_signals(tmp_path: Path, home: Path) -> 
 
 def test_a_waiting_letter_is_listed_but_does_not_color_the_chair(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    for board in (root / "FOCUS.md", root / "harbor" / "FOCUS.md"):
-        board.write_text("# FOCUS\nupdated: 2026-10-03\n\n## This week\n", encoding="utf-8")
     status_put(root, home, "ledger", "Count the tide", ["counted yesterday"], ["count again"], [], repo="main · clean")
     _local(root / "ledger", "Count the tide")
     inbox = root / "ledger" / "inbox"
@@ -333,12 +335,8 @@ def test_a_chair_that_does_not_publish_is_neither(tmp_path: Path, home: Path) ->
 
 def test_every_signal_has_a_class_and_a_fix(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-10-03\n\n## This week\n\n"
-        "1. **Mind the ledger** · due: 2026-10-01 · node: ledger\n"
-        "2. **Sweep the quay** · due: 2026-09-30 · node: none\n",
-        encoding="utf-8",
-    )
+    agenda_post(root, home, "coast/ledger", "Mind the ledger", due="2026-10-01")
+    agenda_post(root, home, "coast", "Sweep the quay", due="2026-09-30")
     status_put(root, home, "ledger", "Count the tide", ["counted yesterday"], ["count again"], [], repo="main · clean")
     _local(root / "ledger", "Walk the tide line")
     note_post(root, home, chair="coast", intended_for="coast/ledger", inbox="ledger/inbox/letter.md", why="deliver")
@@ -349,14 +347,13 @@ def test_every_signal_has_a_class_and_a_fix(tmp_path: Path, home: Path) -> None:
 
     line = next(card for card in snap["attention"] if card.get("text") == "Mind the ledger")
     assert line["class"] == "needs_you"
-    assert line["kinds"] == ["date_passed", "unaccounted"]
-    passed, missing = line["fixes"]
-    assert (passed["by"], passed["command"], passed["folder"]) == ("you", "weekly review", "coast")
-    assert "coast/ledger" in missing["step"]
+    assert line["kinds"] == ["date_passed"]
+    (passed,) = line["fixes"]
+    assert (passed["by"], passed["command"], passed["folder"]) == ("you", None, "coast/ledger")
 
-    quay = next(card for card in snap["attention"] if card.get("text") == "Sweep the quay")
-    assert quay["kinds"] == ["date_passed"]
-    assert quay["address"] is None and quay["board"] == "coast"
+    # Coast is the open chair, so its own item rides with the briefing.
+    quay = next(card for card in snap["briefing"]["attention"] if card.get("text") == "Sweep the quay")
+    assert (quay["kinds"], quay["address"]) == (["date_passed"], "coast")
 
     letters = next(card for card in snap["attention"] if card.get("address") == "coast/ledger" and "text" not in card)
     assert letters["kinds"] == ["inbox"]
@@ -380,7 +377,7 @@ def test_every_signal_has_a_class_and_a_fix(tmp_path: Path, home: Path) -> None:
     assert (summary["fix"]["command"], summary["fix"]["folder"]) == ("/settle-pass all", "coast")
 
     assert _health(snap, "coast/ledger")["state"] == "needs_you"
-    assert _health(snap, "coast")["state"] == "needs_you"  # the quay line sits on its board
+    assert _health(snap, "coast")["state"] == "needs_you"
 
 
 def test_settle_wait_leftovers_land_on_the_chair_they_name(tmp_path: Path, home: Path) -> None:
@@ -450,15 +447,15 @@ def test_desk_count_skips_readme_archive_and_hidden_files(tmp_path: Path, home: 
     assert "desk" not in [kind for card in snap["attention"] for kind in card["kinds"]]
 
 
-def test_sensitive_nexus_marks_its_chairs_and_board(tmp_path: Path, home: Path) -> None:
+def test_sensitive_nexus_marks_its_chairs_and_their_agenda(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path, harbor_sensitive=True)
+    agenda_post(root, home, "harbor/dock", "Paint the dock")
+    agenda_post(root, home, "coast/ledger", "Mind the ledger")
     snap = snapshot(root, home, "coast")
     harbor = snap["tree"][0]["children"][0]
     assert harbor["sensitive"] is True
     assert harbor["children"][0]["sensitive"] is True
-    assert snap["board"]["sections"][0]["sensitive"] is True
-    assert snap["next"]["sensitive"] is True
-    assert snap["board"]["sections"][1]["sensitive"] is False
+    assert [row["sensitive"] for row in snap["agenda"]["tasks"]] == [True, False]
 
 
 def test_a_sensitive_chair_publishing_less_is_not_drift(tmp_path: Path, home: Path) -> None:
@@ -492,10 +489,6 @@ def test_snapshot_does_not_ack_mail(root: Path, home: Path) -> None:
     )
     write_project(root, {"name": "nexus", "services": ["status", "mail"]})
     write_project(root / "harbor", {"name": "harbor", "services": ["mail"]})
-    (root / "FOCUS.md").write_text(
-        "# FOCUS\nupdated: 2026-10-05\n\n## This week\n\n1. **Chart the harbor** · due: none · node: harbor\n",
-        encoding="utf-8",
-    )
     posted = note_post(
         root, home, chair="harbor",
         intended_for="nexus", inbox="inbox/letter.md", why="export",
@@ -504,7 +497,6 @@ def test_snapshot_does_not_ack_mail(root: Path, home: Path) -> None:
     snap = snapshot(root, home, "nexus")
     assert snap["mail_unacked"] == 1
     assert _addresses(snap["tree"]) == ["nexus", "harbor"]
-    assert snap["next"]["text"] == "Chart the harbor"
     saved = json.loads((home / "mail" / f"{note_id}.json").read_text(encoding="utf-8"))
     assert saved["ack"] is None
 

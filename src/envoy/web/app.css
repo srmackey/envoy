@@ -304,17 +304,17 @@ button.need-main { cursor: pointer; }
 .nexus-head .open:hover { background: var(--hover); }
 .nexus-head .open svg { width: 14px; height: 14px; color: var(--muted); }
 .nexus-ff { margin: 2px 0 0; color: var(--ink-2); }
-.week { list-style: none; margin: 0; padding: 0; counter-reset: week; display: grid; gap: 4px; }
-.week li { counter-increment: week; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 9px 8px; border-radius: 9px; }
-.week li:hover { background: var(--hover); }
-.week li::before { content: counter(week); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--muted); }
-.week li:first-child::before { background: var(--accent); border-color: var(--accent); color: var(--raised); }
-.week .text { margin: 1px 0 6px; font-weight: 550; }
+.agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.agenda li { padding: 9px 8px; border-radius: 9px; }
+.agenda li:hover { background: var(--hover); }
+.agenda .text { margin: 1px 0 6px; font-weight: 550; }
+.agenda.ranked { counter-reset: rank; }
+.agenda.ranked li { counter-increment: rank; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; }
+.agenda.ranked li::before { content: counter(rank); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--muted); }
+.agenda.ranked li:first-child::before { background: var(--accent); border-color: var(--accent); color: var(--raised); }
 details.later { margin-top: 12px; }
 details.later summary { cursor: pointer; color: var(--muted); font-weight: 600; font-size: 13px; padding: 4px 0; }
-details.later ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
-details.later li { padding: 7px 8px; border-radius: 8px; }
-details.later li:hover { background: var(--hover); }
+details.later ul { margin: 6px 0 0; }
 .quiet { color: var(--muted); margin: 0; }
 .gap { margin-top: 14px; padding: 9px 12px; border-radius: 9px; background: var(--needs-soft); color: var(--needs); font-size: 13px; }
 
