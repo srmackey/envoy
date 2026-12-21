@@ -7,7 +7,7 @@ tags: [methodology, envoy]
 
 # Envoy status
 
-This chair opted into Envoy `status` in `project.yaml`. Its status is one record in Envoy's store. There is no local copy and no publish step. What the sections hold, and when to rewrite them, is `methodology/status-contract`. This article is the door. A `guarded` chair takes `methodology/envoy-status-discreet` instead.
+This chair opted into Envoy `status` in `project.yaml`. Its status is one record in Envoy's store. There is no local copy and no publish step. What the sections hold, and when to rewrite them, is `methodology/status-contract`. This article is the door. A `guarded` chair takes `methodology/envoy-status-discreet` instead. A chair whose constitution keeps its Envoy status thin keeps its full record in its own `_status/STATUS.md`, writes here only what that constitution allows, and never brings the rest over.
 
 Every Envoy call sends `chair` as this chair's address, or `nexus` when this chair is the root nexus.
 
