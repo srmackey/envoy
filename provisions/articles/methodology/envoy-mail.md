@@ -33,7 +33,7 @@ Delivery into a `sensitive` chair still needs the principal's confirmation. That
 
 ## Ack on awareness
 
-The inbox file is the durable signal. The note is only the wake-up. Awareness does not process the letter, and it does not copy the letter into STATUS.
+The inbox file is the durable signal. The note is only the wake-up. Awareness does not process the letter, and it does not copy the letter into status.
 
 `note_list` acks `shown` when the calling chair is `intended_for` and the note has no ack yet. Listing as the intended chair is awareness. Do not wait for `process the inbox`. Explicit `note_ack` remains for other actions.
 
@@ -51,7 +51,7 @@ If Envoy is down, skip ack. The pending file in `inbox/` still holds the work.
 
 **Surface:** open notes intended for this chair, and open notes this chair authored.
 
-**Settled means** what the sections above already say, run without being asked: an unacked note intended for this chair is acked `shown`; a note this chair authored whose letter is filed or archived is removed; and a note bearing on the next move reaches the sitrep, which is the status article's half of the same run.
+**Settled means** what the sections above already say, run without being asked: an unacked note intended for this chair is acked `shown`; a note this chair authored whose letter is filed or archived is removed; and a note bearing on the next move reaches this chair's status, which is the status contract's half of the same run.
 
 **What satisfies the gate here:** the inbox file. The note is the bell and the letter is the record, so acking or removing a note can never destroy the only copy.
 

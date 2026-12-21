@@ -38,7 +38,7 @@ Folder for a map `name`: when `nexus.md` is absent, the bulletin root for `nexus
 
 A node opts in. A new message type is a new service, not more fields on an existing one.
 
-**Status.** One vault document per subscriber. Publish overwrites. Not a queue, not acked. The local digest is the node's record. The vault document is the sitrep the parent reads. Ordinary chairs publish the whole digest. Discreet chairs publish a thin sitrep. Subscriber articles: `provisions/articles/methodology/envoy-status.md` and the discreet variant on the chair's map, not in this repo's extract list.
+**Status.** One vault document per subscriber. A write overwrites. Not a queue, not acked. For an ordinary chair the vault document is the record, with no local copy beside it. A discreet chair keeps its full record in its own folder and writes a thin one here. Subscriber articles: `provisions/articles/methodology/envoy-status.md` and the discreet variant on the chair's map, not in this repo's extract list.
 
 **Status while Envoy is down.** A chair saves its own status at `status/<folder basename>.local.json`, beside the record, as JSON with the `status_put` fields. Every read prefers it when it is newer than the record, so a parent sees it before the chair writes again. Reads do not write. The next `status_put` for that chair removes the file and returns its content in `imported_local_status`, so there is never a second copy. The file's own timestamp dates it. It is always the chair's own write; a nexus writing below itself waits for Envoy.
 
