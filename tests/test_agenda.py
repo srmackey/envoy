@@ -291,3 +291,45 @@ def test_legacy_map_keeps_agenda_in_vault(root: Path, home: Path) -> None:
     assert agenda_reorder(root, home, "mill", [row])["error"] == "root_only"
     assert agenda_reorder(root, home, "nexus", [row])["ok"] is True
     assert agenda_close(root, home, "nexus", row)["ok"] is True
+
+
+def test_a_row_posted_for_a_chair_is_that_chairs_to_close(coast: Path, home: Path) -> None:
+    row = agenda_post(coast, home, "nexus", "Paint the hull", node="harbor/dock")["item"]
+    assert (row["author"], row["node"]) == ("coast", "harbor/dock")
+    assert [t["id"] for t in agenda_list(coast, home, "harbor/dock", "mine")["tasks"]] == [row["id"]]
+    assert agenda_list(coast, home, "ledger", "mine")["tasks"] == []
+
+    assert agenda_update(coast, home, "ledger", row["id"], text="x")["error"] == "not_author"
+    assert agenda_close(coast, home, "ledger", row["id"])["error"] == "not_author"
+    assert agenda_close(coast, home, "harbor", row["id"])["error"] == "not_author"
+
+    moved = agenda_update(coast, home, "harbor/dock", row["id"], due="2026-12-04")
+    assert moved["item"]["node"] == "harbor/dock"
+    closed = agenda_close(coast, home, "harbor/dock", row["id"])
+    assert closed["item"]["closed"]["chair"] == "harbor/dock"
+    left = agenda_list(coast, home, "nexus")
+    assert left["next"] is None and left["tasks"] == []
+
+
+def test_only_a_nexus_posts_for_a_subscribed_chair_below_it(coast: Path, home: Path) -> None:
+    def post(chair: str, node: str) -> dict:
+        return agenda_post(coast, home, chair, "x", node=node)
+
+    assert post("harbor", "harbor/dock")["ok"] is True
+    assert post("ledger", "harbor/dock")["error"] == "forbidden"
+    assert post("harbor", "coast/ledger")["error"] == "forbidden"
+    assert post("harbor/dock", "harbor")["error"] == "forbidden"
+    assert post("harbor", "harbor/buoy")["error"] == "node_not_subscribed"
+    assert post("nexus", "nowhere")["error"] == "unknown_chair"
+    assert "node" not in post("ledger", "coast/ledger")["item"]
+
+
+def test_only_the_author_or_root_changes_who_a_row_is_for(coast: Path, home: Path) -> None:
+    row = agenda_post(coast, home, "harbor", "Paint the hull", node="harbor/dock")["item"]["id"]
+    assert agenda_update(coast, home, "harbor/dock", row, node="")["error"] == "not_author"
+    refused = agenda_update(coast, home, "harbor", row, text="changed", node="harbor/buoy")
+    assert refused["error"] == "node_not_subscribed"
+    assert agenda_list(coast, home, "nexus")["tasks"][0]["text"] == "Paint the hull"
+    assert "node" not in agenda_update(coast, home, "harbor", row, node="")["item"]
+    assert agenda_close(coast, home, "harbor/dock", row)["error"] == "not_author"
+    assert agenda_update(coast, home, "nexus", row, node="coast/ledger")["item"]["node"] == "coast/ledger"

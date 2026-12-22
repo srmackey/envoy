@@ -21,7 +21,6 @@ class NodeRow:
     sensitive: bool
     services: tuple[str, ...]
     triggers: str
-    always_on: bool = False
 
 
 @dataclass(frozen=True)
@@ -31,7 +30,6 @@ class Nexus:
     parent: str | None
     sensitive: bool
     nodes: tuple[NodeRow, ...]
-    focus: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +48,7 @@ class Located:
     is_nexus: bool
     is_root: bool
     sensitive: bool
+    parent: str | None = None
 
 
 def registry_root() -> Path | None:
@@ -72,7 +71,6 @@ def read_nexus(folder: Path) -> Nexus | None:
     text = path.read_text(encoding="utf-8")
     name = None
     parent = None
-    focus = None
     for line in text.splitlines():
         stripped = line.strip()
         lowered = stripped.lower()
@@ -80,8 +78,6 @@ def read_nexus(folder: Path) -> Nexus | None:
             name = stripped.split(":", 1)[1].strip()
         elif lowered.startswith("parent:"):
             parent = stripped.split(":", 1)[1].strip() or None
-        elif lowered.startswith("focus:"):
-            focus = stripped.split(":", 1)[1].strip() or None
     if not name:
         return None
     return Nexus(
@@ -90,7 +86,6 @@ def read_nexus(folder: Path) -> Nexus | None:
         parent=parent,
         sensitive=False,
         nodes=tuple(_nodes(text)),
-        focus=focus,
     )
 
 
@@ -119,7 +114,6 @@ def load_tree(root: Path) -> Tree | None:
                     parent=current.name,
                     sensitive=node.sensitive,
                     nodes=child.nodes,
-                    focus=child.focus,
                 )
             )
     return Tree(root=Path(root).resolve(), top=nexuses[top.name.casefold()], nexuses=nexuses)
@@ -190,14 +184,16 @@ def bare_alias_map(root: Path, keys: set[str]) -> dict[str, str]:
 
 
 def _nexus_self(tree: Tree, nexus: Nexus) -> Located:
+    is_root = nexus.folder.resolve() == tree.root.resolve()
     return Located(
         address=nexus.name.casefold(),
         slug=nexus.folder.name,
         nexus_dir=nexus.folder,
         project_dir=nexus.folder,
         is_nexus=True,
-        is_root=nexus.folder.resolve() == tree.root.resolve(),
+        is_root=is_root,
         sensitive=nexus.sensitive,
+        parent=None if is_root or not nexus.parent else nexus.parent.casefold(),
     )
 
 
@@ -211,6 +207,7 @@ def _node_loc(tree: Tree, nexus: Nexus, node: NodeRow) -> Located:
         is_nexus=False,
         is_root=False,
         sensitive=node.sensitive or nexus.sensitive,
+        parent=nexus.name.casefold(),
     )
 
 
@@ -280,7 +277,6 @@ def _nodes(text: str) -> list[NodeRow]:
     i_sensitive = column("sensitive")
     i_services = column("services")
     i_triggers = column("triggers")
-    i_always = column("always-on", "always_on")
     rows: list[NodeRow] = []
     for line in lines[header_at + 1 :]:
         cells = _cells(line)
@@ -313,7 +309,6 @@ def _nodes(text: str) -> list[NodeRow]:
                 sensitive=take(i_sensitive).casefold() in {"yes", "true"},
                 services=services,
                 triggers=take(i_triggers),
-                always_on=take(i_always).casefold() in {"yes", "true"},
             )
         )
     return rows

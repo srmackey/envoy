@@ -1,39 +1,43 @@
 ---
 id: methodology/envoy-status
 title: Envoy status
-description: "Envoy status subscriber for ordinary chairs: publish the full STATUS digest. Carries a settle contract at the publication tier. Use when project.yaml lists status and this chair is not in the guarded class."
+description: "Envoy status subscriber for ordinary chairs: the store is this chair's status record. How to write it, who may read it, what to do when a nexus wrote it, and how to save it while Envoy is down. Use when project.yaml lists status and this chair is not in the guarded class."
 tags: [methodology, envoy]
 ---
 
 # Envoy status
 
-This chair opted into Envoy `status` in `project.yaml`. Publish a sitrep. Do not use this article on a `guarded` chair; that chair takes `methodology/envoy-status-discreet`.
+This chair opted into Envoy `status` in `project.yaml`. Its status is one record in Envoy's store. There is no local copy and no publish step. What the sections hold, and when to rewrite them, is `methodology/status-contract`. This article is the door. A `guarded` chair takes `methodology/envoy-status-discreet` instead. A chair whose constitution keeps its Envoy status thin keeps its full record in its own `_status/STATUS.md`, writes here only what that constitution allows, and never brings the rest over.
 
-Every Envoy call sends `chair` as this chair's map name, or `nexus` when this chair is the bulletin's nexus.
+Every Envoy call sends `chair` as this chair's address, or `nexus` when this chair is the root nexus.
 
-## Local record
+## Write
 
-Keep the local digest at `_status/STATUS.md` (`methodology/status-contract`). Same four sections as today, plus `repo:` when this node uses the repo ritual.
+`status_put` replaces the whole record: Forefront, Where I left off, Next steps, Open loops, and `repo:` when this chair uses the repo ritual. Read the current record with `status_get` before the first write of a sitting, so a line you did not mean to drop is not dropped.
 
-## Publish
+A nexus writes only its own lines. Envoy adds its children's current lines at every read, so do not summarize them.
 
-After a real change, and on exit from a sitting that changed it:
+## Read
 
-1. Write the local file.
-2. `status_put` the whole digest: `repo:` when present, Forefront, Where I left off, Next steps, Open loops.
+- A chair reads its own status. A nexus also reads its direct children. Envoy refuses the rest, and a refusal is the rule working.
+- A child nexus's status carries its own children's Forefronts. That is how a parent sees further down.
 
-Do not enqueue status events. Do not expect an ack. Do not read sibling STATUS files as an API.
+## Written from above
 
-A nexus that is also a node publishes its own digest, not a dump of its children.
+On the principal's direction, a nexus may write the status of any chair below it: `status_put` with `node`. A sensitive chair refuses until `confirmed` is true, and `confirmed` means the principal said yes to that write. Read the record first when it is a direct child. The write replaces the whole record, so when the current lines cannot be read, step into that chair and write from there.
 
-## Settle contract
+When a result carries `status_changed_from_outside`, a nexus wrote this chair's status. Read it with `status_get`, tell the principal what changed in one line, and build the next write on it. The notice stops when this chair writes. If a write returns `replaced_outside_write`, that write covered one from above: compare the two and put back what was lost.
 
-**Tier: publication.** The sitrep is derived from the local digest, so it settles last, after that digest is true.
+## When Envoy is down
 
-**Surface:** the published sitrep.
+Save this chair's status as JSON at `status/<this chair's folder name>.local.json` in its nexus's `_envoy/` folder. Use the `status_put` fields: `forefront` as a string, `where_i_left_off`, `next_steps`, and `open_loops` as lists of strings, and `repo` if used. Reads show it once Envoy is back. The next `status_put` replaces it, removes the file, and returns its content in `imported_local_status`, so carry forward what still holds. If a result carries `local_status_unreadable`, fix that file or write the status again and remove it.
 
-**Settled means:** what is published matches the local file, `repo:` included, and reflects any mail settled earlier in the same run that bears on the next move.
+A write from above has no local form. It waits for Envoy.
 
-**What satisfies the gate here:** `_status/STATUS.md`. The sitrep is derived from it, so republishing can never destroy the only copy, and a settle run republishes rather than waiting for the next real change.
+## Settle
+
+The settle contract for this record is in `methodology/status-contract`. This article adds none.
 
 **Class: single-system.** Groups with Envoy.
+
+Reason: a separate publish step was the part that got missed, and the nexus then read an old line. With one record there is nothing to forget, and a parent reads what the chair last wrote.

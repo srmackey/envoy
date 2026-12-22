@@ -9,7 +9,7 @@ from envoy.paths import resolve_home, resolve_root
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="envoy",
-        description="Envoy MCP server: bulletin (map, published status, mail notes).",
+        description="Envoy MCP server: bulletin (map, status, mail notes, agenda).",
     )
     parser.add_argument("--root", default=None, help="Bulletin root. Or set ENVOY_ROOT.")
     parser.add_argument(

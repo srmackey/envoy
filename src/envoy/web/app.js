@@ -34,7 +34,6 @@ const icon = {
   branch: svg(html`<circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10" /><path d="M18 9c0 5-7 4-11 8" />`),
   clock: svg(html`<circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15.5 14" />`),
   file: svg(html`<path d="M6 3h8l4 4v14H6z" /><polyline points="14 3 14 7 18 7" />`),
-  split: svg(html`<path d="M12 3v18" /><rect x="3" y="6" width="18" height="12" rx="2" />`),
   menu: svg(html`<line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />`),
   info: svg(html`<circle cx="12" cy="12" r="9" /><line x1="12" y1="11" x2="12" y2="16.5" /><line x1="12" y1="7.5" x2="12" y2="7.6" />`),
   copy: svg(html`<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />`),
@@ -43,40 +42,20 @@ const icon = {
 
 // Words ----------------------------------------------------------------------
 
-const STATE = {
-  current: { text: "matches its Forefront", tone: "good" },
-  accounted: { text: "in its trail", tone: "good" },
-  satisfied: { text: "done per repo", tone: "good" },
-  unaccounted: { text: "not in its sitrep", tone: "needs_you" },
-  awaiting: { text: "waiting on it", tone: "quiet" },
-  no_trail: { text: "no sitrep", tone: "quiet" },
-};
-
 // A chair's state and each signal are named for the state, not the deficit.
 const HEALTH = {
   up_to_date: "Up to date",
   housekeeping: "Housekeeping",
   needs_you: "Needs you",
-  no_publish: "Doesn't publish",
+  no_publish: "Keeps no status",
 };
 
 const KIND = {
-  date_passed: "Board date passed",
+  date_passed: "Date passed",
   waiting: "Left by a settle pass",
   inbox: "Inbox",
-  unaccounted: "Not in its sitrep",
-  always_on: "No line this week",
-  drift: "Sitrep differs",
   mail: "Unseen mail",
-  no_sitrep: "No sitrep yet",
-};
-
-const FIELD = {
-  forefront: "Forefront",
-  where_i_left_off: "Where I left off",
-  next_steps: "Next steps",
-  open_loops: "Open loops",
-  repo: "Repo",
+  no_sitrep: "No status yet",
 };
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -89,9 +68,12 @@ function shortDate(iso) {
 }
 
 // A coming date is plain state. Only a date that has passed takes a color.
-function dueText(days, due) {
+// A window counts as passed only after its last day.
+function dueText({ days, due, until, last_days: last }) {
   if (days === null || days === undefined) return null;
-  if (days < 0) return { text: `date passed, ${shortDate(due)}`, tone: "needs_you" };
+  if (last < 0) return { text: `date passed, ${shortDate(until || due)}`, tone: "needs_you" };
+  if (until && days <= 0) return { text: `now through ${shortDate(until)}`, tone: "quiet" };
+  if (until) return { text: `${shortDate(due)} to ${shortDate(until)}`, tone: "quiet" };
   if (days === 0) return { text: "due today", tone: "quiet" };
   if (days === 1) return { text: "due tomorrow", tone: "quiet" };
   return { text: `due ${shortDate(due)}`, tone: "quiet" };
@@ -107,23 +89,17 @@ function ageText(days) {
 function reason(item, kind) {
   switch (kind) {
     case "date_passed":
-      return item.due ? `dated ${shortDate(item.due)}` : "";
+      return item.due ? `dated ${shortDate(item.until || item.due)}` : "";
     case "waiting": {
       const day = item.passes?.[0]?.date;
       return plural(item.waiting, "item") + (day ? ` from the pass on ${shortDate(day)}` : "");
     }
     case "inbox":
       return plural(item.inbox, "letter") + " in the inbox";
-    case "unaccounted":
-      return `not in ${item.title || item.node}'s sitrep`;
-    case "always_on":
-      return "always-on, no line this week";
-    case "drift":
-      return "published sitrep differs from the status file";
     case "mail":
       return plural(item.mail, "note") + " not yet seen";
     case "no_sitrep":
-      return "owes a sitrep and has none";
+      return "has not written its status";
     default:
       return "";
   }
@@ -131,7 +107,7 @@ function reason(item, kind) {
 
 function cardDetail(item, own = false) {
   const reasons = item.kinds.map((kind) => reason(item, kind)).filter(Boolean);
-  if (!own && item.text && item.node && !item.kinds.includes("unaccounted")) reasons.push(item.title || item.node);
+  if (!own && item.text && item.node) reasons.push(item.title || item.node);
   return reasons.join(" · ");
 }
 
@@ -187,14 +163,9 @@ function Chip({ tone = "", children, onClick, title }) {
   return html`<span class=${"chip " + tone} title=${title}>${children}</span>`;
 }
 
-function DueChip({ days, due }) {
-  const info = dueText(days, due);
+function DueChip({ item }) {
+  const info = dueText(item);
   return info ? html`<${Chip} tone=${info.tone}>${icon.clock}${info.text}<//>` : null;
-}
-
-function StateChip({ state }) {
-  const info = STATE[state];
-  return info ? html`<${Chip} tone=${info.tone}>${info.text}<//>` : null;
 }
 
 function NodeChip({ item, go }) {
@@ -378,7 +349,7 @@ function Side({ snap, selected, collapsed, toggle, go, open }) {
       <span><${Dot} state="up_to_date" />Up to date</span>
       <span><${Dot} state="housekeeping" />Housekeeping</span>
       <span><${Dot} state="needs_you" />Needs you</span>
-      <span><${Dot} state="no_publish" />Doesn't publish</span>
+      <span><${Dot} state="no_publish" />Keeps no status</span>
     </div>
     <div class="keys"><span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>h</kbd> up</span><span><kbd>/</kbd> jump</span><span><kbd>s</kbd> sensitive</span></div>
   </aside>`;
@@ -411,7 +382,7 @@ function Needs({ items, go, own = false, cap = 0, showSensitive }) {
   const [all, setAll] = useState(false);
   const shown = cap && !all ? items.slice(0, cap) : items;
   return html`<ul class="needs">
-      ${shown.map((item) => html`<li key=${[item.kind, item.address || item.node, item.text].join("|")}>
+      ${shown.map((item) => html`<li key=${item.id || [item.kind, item.address].join("|")}>
         <${NeedRow} item=${item} go=${go} own=${own} showSensitive=${showSensitive} />
       </li>`)}
     </ul>
@@ -438,64 +409,35 @@ function Chores({ chores, go, showSensitive }) {
   </div>`;
 }
 
-function BoardItem({ item, next, go, showSensitive }) {
+function AgendaItem({ item, go, showSensitive }) {
   return html`<li>
     <div>
       <p class="text"><${Veil} on=${item.sensitive} show=${showSensitive} inline><${Fmt} text=${item.text} /><//></p>
-      <div class="chips">
-        ${next ? html`<${Chip} tone="good">Next move<//>` : null}
-        <${NodeChip} item=${item} go=${go} />
-        <${DueChip} days=${item.days} due=${item.due} />
-        <${StateChip} state=${item.state} />
-      </div>
+      <div class="chips"><${DueChip} item=${item} /><${NodeChip} item=${item} go=${go} /></div>
     </div>
   </li>`;
 }
 
-function Board({ board, next, go, showSensitive }) {
-  if (!board || board.missing) {
-    return html`<div class="block"><h3 class="section-title">This week</h3>
-      <p class="quiet">No FOCUS.md for ${board?.nexus || "this nexus"} yet.</p></div>`;
-  }
-  return html`${board.sections.map((section) => html`<div class="block" key=${section.name}>
-      <h3 class="section-title">${section.name === board.nexus ? "This week" : `${section.title || section.name} · this week`}
-        ${section.sensitive ? html`<span class="lock" title="Sensitive">${icon.lock}</span>` : null}</h3>
-      ${section.this_week.length
-        ? html`<ol class="week">${section.this_week.map((item, i) => html`<${BoardItem} key=${i + item.text} item=${item}
-            next=${i === 0 && next?.board === section.name} go=${go} showSensitive=${showSensitive} />`)}</ol>`
-        : html`<p class="quiet">Nothing is ranked this week.</p>`}
-      ${section.later.length
-        ? html`<details class="later"><summary>Later · ${section.later.length}</summary>
-            <ul>${section.later.map((item, i) => html`<li key=${i + item.text}>
-              <p class="text"><${Veil} on=${item.sensitive} show=${showSensitive} inline><${Fmt} text=${item.text} /><//></p>
-              <div class="chips"><${NodeChip} item=${item} go=${go} /><${DueChip} days=${item.days} due=${item.due} /></div>
-            </li>`)}</ul></details>`
+// Dated items by when they come due, then the todos in your order.
+function Agenda({ agenda, go, showSensitive }) {
+  const { overdue, due_soon: soon, before_sunday: sunday, next_week: week, later } = agenda.calendar;
+  const coming = [...overdue, ...soon, ...sunday, ...week];
+  const rows = (items) => items.map((item) => html`<${AgendaItem} key=${item.id} item=${item} go=${go} showSensitive=${showSensitive} />`);
+  return html`<div class="block">
+      <h3 class="section-title">Coming up</h3>
+      ${coming.length
+        ? html`<ul class="agenda">${rows(coming)}</ul>`
+        : html`<p class="quiet">Nothing is dated through next week.</p>`}
+      ${later.length
+        ? html`<details class="later"><summary>Later · ${later.length}</summary><ul class="agenda">${rows(later)}</ul></details>`
         : null}
-    </div>`)}
-    ${board.always_on_missing.length
-      ? html`<p class="gap">Always-on with no line this week: ${(board.always_on_titles || board.always_on_missing).join(", ")}</p>`
-      : null}`;
-}
-
-function Value({ value }) {
-  if (Array.isArray(value)) {
-    return value.length ? html`<ul>${value.map((line, i) => html`<li key=${i}><${Fmt} text=${line} /></li>`)}</ul>` : html`<span class="quiet">None.</span>`;
-  }
-  return value ? html`<${Fmt} text=${value} />` : html`<span class="quiet">None.</span>`;
-}
-
-function Drift({ brief }) {
-  const names = brief.differs.map((field) => FIELD[field] || field);
-  return html`<div class="drift-box">
-    <p>The published sitrep differs from the status file in <strong>${names.join(", ")}</strong>. A settle run in this chair republishes it from the file.</p>
-    ${brief.differs.map((field) => html`<div key=${field}>
-      <div class="field">${FIELD[field] || field}</div>
-      <div class="diff">
-        <div><span class="side-label">Local file</span><${Value} value=${brief.local?.[field]} /></div>
-        <div><span class="side-label">Published</span><${Value} value=${brief.published?.[field]} /></div>
-      </div>
-    </div>`)}
-  </div>`;
+    </div>
+    <div class="block">
+      <h3 class="section-title">Todos ${agenda.tasks.length ? html`<span class="count">${agenda.tasks.length}</span>` : null}</h3>
+      ${agenda.tasks.length
+        ? html`<ol class="agenda ranked">${rows(agenda.tasks)}</ol>`
+        : html`<p class="quiet">No todos.</p>`}
+    </div>`;
 }
 
 function Timeline({ items }) {
@@ -519,30 +461,38 @@ function Steps({ title, items, ordered = false }) {
   return html`<h3>${title}</h3>${ordered ? html`<ol>${rows}</ol>` : html`<ul class="plain">${rows}</ul>`}`;
 }
 
+// A chair whose status here is thin on purpose keeps its full record in its own folder.
+function OwnRecord({ record, thin }) {
+  return html`<details class="own-record" open>
+    <summary>${icon.file}This chair's own record</summary>
+    <p class="quiet">Kept in the chair's folder${record.updated ? `, dated ${shortDate(record.updated)}` : ""}.${thin ? " Its status above may say less on purpose." : ""}</p>
+    ${record.forefront ? html`<h3>Forefront</h3><p><${Fmt} text=${record.forefront} /></p>` : null}
+    <${Timeline} items=${record.where_i_left_off} />
+    <${Steps} title="Next steps" items=${record.next_steps} ordered />
+    <${Steps} title="Open loops" items=${record.open_loops} />
+  </details>`;
+}
+
 // The open chair leads: its Forefront, its state, what on it needs you, then its record.
 function ChairCard({ brief, go, showSensitive }) {
   if (!brief || brief.ok === false) {
     return html`<section class="panel chair"><p class="quiet">${brief?.error === "forbidden" ? "That chair is outside this nexus." : "Nothing selected."}</p></section>`;
   }
-  const doc = brief.local || brief.published;
+  const doc = brief.status;
   const h = brief.health || {};
   const mine = brief.attention || [];
   const fixes = Object.fromEntries((brief.housekeeping || []).flatMap((card) => card.fixes.map((fix) => [fix.kind, fix])));
   const chore = (kind, glyph, text) => html`<span class="chip chore" key=${kind}>${glyph}${text}<${Fix} fixes=${fixes[kind] ? [fixes[kind]] : []} /></span>`;
-  let source = "From the published sitrep. No local file.";
-  if (brief.local && brief.published) source = brief.diverged ? "Showing the local file. The published sitrep differs." : "Local file and published sitrep match.";
-  else if (brief.local) source = "From the local file. Nothing is published.";
   const chips = [
     h.repo ? html`<${Chip} key="repo" title=${h.repo}>${icon.branch}<span class="clip">${h.repo}</span><//>` : null,
     doc ? html`<${Chip} key="age" tone="quiet" title=${h.updated || ""}>${icon.clock}${ageText(h.age_days)}<//>` : null,
     h.desk ? html`<${Chip} key="desk" title="Files on the desk">${icon.desk}${h.desk} on the desk<//>` : null,
-    h.drift ? chore("drift", icon.split, "sitrep differs") : null,
     h.mail ? chore("mail", icon.mail, plural(h.mail, "unseen note")) : null,
-    (h.signals || []).includes("no_sitrep") ? chore("no_sitrep", icon.file, "no sitrep yet") : null,
+    (h.signals || []).includes("no_sitrep") ? chore("no_sitrep", icon.file, "no status yet") : null,
   ].filter(Boolean);
   const empty = h.state === "no_publish"
-    ? "This chair does not publish a sitrep."
-    : "No sitrep yet. This chair has not published one, and there is no local status file.";
+    ? "This chair does not keep a status in Envoy."
+    : "No status yet. This chair has not written one.";
   const body = html`
     ${doc
       ? html`<p class="ff"><${Fmt} text=${doc.forefront || "No Forefront set."} /></p>`
@@ -553,12 +503,11 @@ function ChairCard({ brief, go, showSensitive }) {
           <${Needs} items=${mine} go=${go} own=${true} showSensitive=${showSensitive} />`
       : null}
     ${doc
-      ? html`${brief.diverged ? html`<${Drift} brief=${brief} />` : null}
-          <${Timeline} items=${doc.where_i_left_off} />
+      ? html`<${Timeline} items=${doc.where_i_left_off} />
           <${Steps} title="Next steps" items=${doc.next_steps} ordered />
-          <${Steps} title="Open loops" items=${doc.open_loops} />
-          <p class="source">${icon.file}${source}</p>`
-      : null}`;
+          <${Steps} title="Open loops" items=${doc.open_loops} />`
+      : null}
+    ${brief.own_record ? html`<${OwnRecord} record=${brief.own_record} thin=${Boolean(doc)} />` : null}`;
   return html`<section class="panel chair">
     <header class="chair-head">
       <p class="eyebrow">${brief.kind === "nexus" ? "Nexus" : "Chair"}
@@ -566,11 +515,11 @@ function ChairCard({ brief, go, showSensitive }) {
       <h1>${brief.title || brief.address}</h1>
       ${brief.title && brief.title !== brief.address ? html`<p class="addr">${brief.address}</p>` : null}
     </header>
-    <${Veil} on=${brief.sensitive && Boolean(doc)} show=${showSensitive}>${body}<//>
+    <${Veil} on=${brief.sensitive && Boolean(doc || brief.own_record)} show=${showSensitive}>${body}<//>
   </section>`;
 }
 
-// The nexus in view stays in sight, smaller: what an agent can tidy, its board,
+// The nexus in view stays in sight, smaller: what an agent can tidy, the agenda under it,
 // and whatever else under it needs you.
 function NexusCard({ snap, go, showSensitive }) {
   const nexus = snap.nexus || { address: snap.view, name: snap.view };
@@ -578,7 +527,7 @@ function NexusCard({ snap, go, showSensitive }) {
   const items = snap.attention || [];
   return html`<section class="panel nexus-card">
     <header class="nexus-head">
-      <p class="eyebrow">${self ? "Its board" : "Nexus"}
+      <p class="eyebrow">${self ? "Its agenda" : "Nexus"}
         ${nexus.sensitive ? html`<span class="lock" title="Sensitive">${icon.lock}</span>` : null}</p>
       ${self
         ? html`<h2>${nexus.title || nexus.address}</h2>`
@@ -588,7 +537,7 @@ function NexusCard({ snap, go, showSensitive }) {
         : null}
     </header>
     <${Chores} chores=${snap.housekeeping} go=${go} showSensitive=${showSensitive} />
-    <${Board} board=${snap.board} next=${snap.next} go=${go} showSensitive=${showSensitive} />
+    <${Agenda} agenda=${snap.agenda} go=${go} showSensitive=${showSensitive} />
     <div class="block">
       <h3 class="section-title">Needs you ${items.length ? html`<span class="count">${items.length}</span>` : null}</h3>
       ${items.length

@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+### Added
+
+- Public contract 0.4.0. `methodology/envoy-status` makes the store the chair's one status record, with no local file and no publish step, and covers a status written from above and a status saved while Envoy is down. `methodology/envoy-agenda` covers posting a row for a chair below, says the task order is the operator's priorities, and adds a settle contract, so a chair closes its rows when the work is done.
+- A nexus can write the status of any chair below it, on your direction, with `status_put` and `node`. A sensitive chair refuses the write until `confirmed` is true. The chair that was written sees `status_changed_from_outside` on every result until it writes its own status, and that write returns `replaced_outside_write` with what it replaced.
+- A chair can save its status while Envoy is down, as `status/<record name>.local.json` in its nexus's `_envoy/` folder, with the same fields as `status_put`. Once Envoy is back, reads show it right away. The chair's next `status_put` removes the file and returns what it said in `imported_local_status`. A file Envoy cannot use is left alone and reported as `local_status_unreadable`.
+- An agenda item can name the chair it is for. `agenda_post` and `agenda_update` take `node`, and a nexus can name any subscribed chair below it. That chair can change or close the item, and sees it under scope `mine`. The author and the root nexus still can too.
+
+### Changed
+
+- `now_view` is a nexus's pack: its chairs' status, the open agenda rows for it and every chair below it, and its open mail. A node gets `nexus_only`; it reads `status_get` and `agenda_list`.
+- The page shows the agenda where the board was: what is coming up, then the todos in order. An item whose last day has passed needs you.
+- A nexus's status, and the chair lines in `now_view`, carry each direct child's current Forefront, and a child nexus carries its own children the same way. Nothing is copied upward.
+- The page shows each chair's status from Envoy. If a chair also keeps a fuller `_status/STATUS.md` in its own folder, that shows in a separate block, and the two are not compared. A local file no longer stands in for a missing status.
+- `status_get` from a nexus reads its direct children only. A grandchild's status is read through its own nexus. The view page still shows every chair.
+
+### Removed
+
+- The ranked board. Envoy no longer reads `FOCUS.md`, `NOW.md`, `always-on.yaml`, the `focus:` line, or the Always-on column, and `now_view` no longer returns `now`, `focus`, `reconcile`, or `always_on_missing`. Move any lines you still want to the agenda: a dated line keeps its date, and an undated one becomes a todo. Leftover files are ignored.
+- The "Sitrep differs" signal and its side-by-side comparison on the page. There is no local file to publish from.
+
 ## [0.7.1] - 2026-11-26
 
 ### Added
