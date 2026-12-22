@@ -213,7 +213,7 @@ def test_titles_come_from_project_yaml(tmp_path: Path, home: Path) -> None:
     assert {card["title"] for card in snap["briefing"]["attention"]} == {"The Tide Ledger"}
 
 
-def test_overlay_inbox_and_disagreement(tmp_path: Path, home: Path) -> None:
+def test_overlay_inbox_and_a_fuller_own_record(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
     status_put(root, home, "ledger", "Count the tide", ["counted"], [], [])
     overlay = root / "_contextforge" / "workspaces" / "ledger"
@@ -226,58 +226,33 @@ def test_overlay_inbox_and_disagreement(tmp_path: Path, home: Path) -> None:
     (inbox / "_archive").mkdir()
     detail = node_detail(root, home, "coast", "ledger")
     assert detail["ok"] is True
-    assert detail["diverged"] is True
-    assert detail["differs"][0] == "forefront"
-    assert detail["local"]["forefront"] == "Walk the tide line"
-    assert detail["published"]["forefront"] == "Count the tide"
+    # The store is the status. The chair's own file rides beside it, uncompared.
+    assert detail["status"]["forefront"] == "Count the tide"
+    assert detail["own_record"]["forefront"] == "Walk the tide line"
     assert detail["inbox_count"] == 1
     snap = snapshot(root, home, "coast")
     health = _health(snap, "coast/ledger")
-    assert health["signals"] == ["inbox", "drift"]
-    assert health["drift"] is True
+    assert health["signals"] == ["inbox"]
+    assert health["state"] == "up_to_date"
     assert health["inbox"] == 1
     card = next(item for item in snap["attention"] if item.get("address") == "coast/ledger" and "text" not in item)
     assert card["kinds"] == ["inbox"]
     assert card["inbox"] == 1
-    chore = next(item for item in snap["housekeeping"]["cards"] if item.get("address") == "coast/ledger")
-    assert chore["kinds"] == ["drift"]
+    assert not [item for item in snap["housekeeping"]["cards"] if item.get("address") == "coast/ledger"]
     assert snap["inbox_count"] == 1
 
 
-def test_matching_local_file_is_not_a_split(tmp_path: Path, home: Path) -> None:
+def test_an_own_record_does_not_stand_in_for_a_status(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
-    status_put(
-        root, home, "ledger",
-        "Count the tide",
-        ["counted yesterday"],
-        ["count again"],
-        [],
-        repo="main · clean",
-    )
-    _local(root / "ledger", "Count the tide")
-    detail = node_detail(root, home, "coast", "coast/ledger")
-    assert detail["diverged"] is False
-    assert detail["differs"] == []
-    assert detail["inbox_count"] == 0
-
-
-def test_markup_alone_is_not_drift(tmp_path: Path, home: Path) -> None:
-    root = _coast(tmp_path)
-    status_put(
-        root, home, "ledger",
-        "Count the tide in tide.md",
-        ["counted yesterday"],
-        ["count again"],
-        ["The tide book is late. See the almanac."],
-        repo="main · clean",
-    )
-    _local(
-        root / "ledger",
-        "Count the tide in `tide.md`",
-        loops=["**The tide book is late.** See [the almanac](https://example.com/almanac)."],
-    )
-    detail = node_detail(root, home, "coast", "coast/ledger")
-    assert detail["diverged"] is False
+    _local(root / "ledger", "Walk the tide line")
+    snap = snapshot(root, home, "ledger")
+    assert snap["briefing"]["status"] is None
+    assert snap["briefing"]["own_record"]["forefront"] == "Walk the tide line"
+    ledger = snap["tree"][0]["children"][1]
+    assert ledger["forefront"] == ""
+    assert ledger["health"]["signals"] == ["no_sitrep"]
+    (chore,) = snap["briefing"]["housekeeping"]
+    assert "status file" not in chore["fixes"][0]["step"]
 
 
 def test_age_and_forefront_dates_are_not_signals(tmp_path: Path, home: Path) -> None:
@@ -365,7 +340,7 @@ def test_every_signal_has_a_class_and_a_fix(tmp_path: Path, home: Path) -> None:
 
     chore = next(card for card in snap["housekeeping"]["cards"] if card.get("address") == "coast/ledger")
     assert chore["class"] == "housekeeping"
-    assert chore["kinds"] == ["drift", "mail"]
+    assert chore["kinds"] == ["mail"]
     assert {fix["by"] for fix in chore["fixes"]} == {"agent"}
     assert {fix["command"] for fix in chore["fixes"]} == {"/settle"}
     assert "/settle-pass all from coast" in chore["fixes"][0]["step"]
@@ -458,16 +433,6 @@ def test_sensitive_nexus_marks_its_chairs_and_their_agenda(tmp_path: Path, home:
     assert [row["sensitive"] for row in snap["agenda"]["tasks"]] == [True, False]
 
 
-def test_a_sensitive_chair_publishing_less_is_not_drift(tmp_path: Path, home: Path) -> None:
-    root = _coast(tmp_path, harbor_sensitive=True)
-    status_put(root, home, "dock", "Paint the dock", [], [], [])
-    _local(root / "harbor" / "dock", "Paint the dock", loops=["a private detail"])
-    detail = node_detail(root, home, "coast", "harbor/dock")
-    assert detail["sensitive"] is True
-    assert detail["diverged"] is False
-    assert _health(snapshot(root, home, "coast"), "harbor/dock")["drift"] is False
-
-
 def test_since_skips_an_unchanged_snapshot(tmp_path: Path, home: Path) -> None:
     root = _coast(tmp_path)
     first = snapshot(root, home, "coast")
@@ -516,7 +481,7 @@ def test_on_its_own_a_fix_names_no_command(root: Path, home: Path) -> None:
     chore = snap["housekeeping"]["cards"][0]
     assert chore["kinds"] == ["no_sitrep"]
     assert chore["fixes"][0]["command"] is None
-    assert chore["fixes"][0]["step"] == "Write this chair's status file and publish it."
+    assert chore["fixes"][0]["step"] == "Have this chair write its status."
     assert snap["housekeeping"]["fix"]["command"] is None
 
 

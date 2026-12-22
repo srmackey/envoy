@@ -34,7 +34,6 @@ const icon = {
   branch: svg(html`<circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10" /><path d="M18 9c0 5-7 4-11 8" />`),
   clock: svg(html`<circle cx="12" cy="12" r="9" /><polyline points="12 7 12 12 15.5 14" />`),
   file: svg(html`<path d="M6 3h8l4 4v14H6z" /><polyline points="14 3 14 7 18 7" />`),
-  split: svg(html`<path d="M12 3v18" /><rect x="3" y="6" width="18" height="12" rx="2" />`),
   menu: svg(html`<line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />`),
   info: svg(html`<circle cx="12" cy="12" r="9" /><line x1="12" y1="11" x2="12" y2="16.5" /><line x1="12" y1="7.5" x2="12" y2="7.6" />`),
   copy: svg(html`<rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h8" />`),
@@ -48,24 +47,15 @@ const HEALTH = {
   up_to_date: "Up to date",
   housekeeping: "Housekeeping",
   needs_you: "Needs you",
-  no_publish: "Doesn't publish",
+  no_publish: "Keeps no status",
 };
 
 const KIND = {
   date_passed: "Date passed",
   waiting: "Left by a settle pass",
   inbox: "Inbox",
-  drift: "Sitrep differs",
   mail: "Unseen mail",
-  no_sitrep: "No sitrep yet",
-};
-
-const FIELD = {
-  forefront: "Forefront",
-  where_i_left_off: "Where I left off",
-  next_steps: "Next steps",
-  open_loops: "Open loops",
-  repo: "Repo",
+  no_sitrep: "No status yet",
 };
 
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
@@ -106,12 +96,10 @@ function reason(item, kind) {
     }
     case "inbox":
       return plural(item.inbox, "letter") + " in the inbox";
-    case "drift":
-      return "published sitrep differs from the status file";
     case "mail":
       return plural(item.mail, "note") + " not yet seen";
     case "no_sitrep":
-      return "owes a sitrep and has none";
+      return "has not written its status";
     default:
       return "";
   }
@@ -361,7 +349,7 @@ function Side({ snap, selected, collapsed, toggle, go, open }) {
       <span><${Dot} state="up_to_date" />Up to date</span>
       <span><${Dot} state="housekeeping" />Housekeeping</span>
       <span><${Dot} state="needs_you" />Needs you</span>
-      <span><${Dot} state="no_publish" />Doesn't publish</span>
+      <span><${Dot} state="no_publish" />Keeps no status</span>
     </div>
     <div class="keys"><span><kbd>j</kbd> <kbd>k</kbd> move</span><span><kbd>h</kbd> up</span><span><kbd>/</kbd> jump</span><span><kbd>s</kbd> sensitive</span></div>
   </aside>`;
@@ -452,27 +440,6 @@ function Agenda({ agenda, go, showSensitive }) {
     </div>`;
 }
 
-function Value({ value }) {
-  if (Array.isArray(value)) {
-    return value.length ? html`<ul>${value.map((line, i) => html`<li key=${i}><${Fmt} text=${line} /></li>`)}</ul>` : html`<span class="quiet">None.</span>`;
-  }
-  return value ? html`<${Fmt} text=${value} />` : html`<span class="quiet">None.</span>`;
-}
-
-function Drift({ brief }) {
-  const names = brief.differs.map((field) => FIELD[field] || field);
-  return html`<div class="drift-box">
-    <p>The published sitrep differs from the status file in <strong>${names.join(", ")}</strong>. A settle run in this chair republishes it from the file.</p>
-    ${brief.differs.map((field) => html`<div key=${field}>
-      <div class="field">${FIELD[field] || field}</div>
-      <div class="diff">
-        <div><span class="side-label">Local file</span><${Value} value=${brief.local?.[field]} /></div>
-        <div><span class="side-label">Published</span><${Value} value=${brief.published?.[field]} /></div>
-      </div>
-    </div>`)}
-  </div>`;
-}
-
 function Timeline({ items }) {
   if (!items?.length) return null;
   return html`<h3>Where I left off</h3>
@@ -494,30 +461,38 @@ function Steps({ title, items, ordered = false }) {
   return html`<h3>${title}</h3>${ordered ? html`<ol>${rows}</ol>` : html`<ul class="plain">${rows}</ul>`}`;
 }
 
+// A chair whose status here is thin on purpose keeps its full record in its own folder.
+function OwnRecord({ record, thin }) {
+  return html`<details class="own-record" open>
+    <summary>${icon.file}This chair's own record</summary>
+    <p class="quiet">Kept in the chair's folder${record.updated ? `, dated ${shortDate(record.updated)}` : ""}.${thin ? " Its status above may say less on purpose." : ""}</p>
+    ${record.forefront ? html`<h3>Forefront</h3><p><${Fmt} text=${record.forefront} /></p>` : null}
+    <${Timeline} items=${record.where_i_left_off} />
+    <${Steps} title="Next steps" items=${record.next_steps} ordered />
+    <${Steps} title="Open loops" items=${record.open_loops} />
+  </details>`;
+}
+
 // The open chair leads: its Forefront, its state, what on it needs you, then its record.
 function ChairCard({ brief, go, showSensitive }) {
   if (!brief || brief.ok === false) {
     return html`<section class="panel chair"><p class="quiet">${brief?.error === "forbidden" ? "That chair is outside this nexus." : "Nothing selected."}</p></section>`;
   }
-  const doc = brief.local || brief.published;
+  const doc = brief.status;
   const h = brief.health || {};
   const mine = brief.attention || [];
   const fixes = Object.fromEntries((brief.housekeeping || []).flatMap((card) => card.fixes.map((fix) => [fix.kind, fix])));
   const chore = (kind, glyph, text) => html`<span class="chip chore" key=${kind}>${glyph}${text}<${Fix} fixes=${fixes[kind] ? [fixes[kind]] : []} /></span>`;
-  let source = "From the published sitrep. No local file.";
-  if (brief.local && brief.published) source = brief.diverged ? "Showing the local file. The published sitrep differs." : "Local file and published sitrep match.";
-  else if (brief.local) source = "From the local file. Nothing is published.";
   const chips = [
     h.repo ? html`<${Chip} key="repo" title=${h.repo}>${icon.branch}<span class="clip">${h.repo}</span><//>` : null,
     doc ? html`<${Chip} key="age" tone="quiet" title=${h.updated || ""}>${icon.clock}${ageText(h.age_days)}<//>` : null,
     h.desk ? html`<${Chip} key="desk" title="Files on the desk">${icon.desk}${h.desk} on the desk<//>` : null,
-    h.drift ? chore("drift", icon.split, "sitrep differs") : null,
     h.mail ? chore("mail", icon.mail, plural(h.mail, "unseen note")) : null,
-    (h.signals || []).includes("no_sitrep") ? chore("no_sitrep", icon.file, "no sitrep yet") : null,
+    (h.signals || []).includes("no_sitrep") ? chore("no_sitrep", icon.file, "no status yet") : null,
   ].filter(Boolean);
   const empty = h.state === "no_publish"
-    ? "This chair does not publish a sitrep."
-    : "No sitrep yet. This chair has not published one, and there is no local status file.";
+    ? "This chair does not keep a status in Envoy."
+    : "No status yet. This chair has not written one.";
   const body = html`
     ${doc
       ? html`<p class="ff"><${Fmt} text=${doc.forefront || "No Forefront set."} /></p>`
@@ -528,12 +503,11 @@ function ChairCard({ brief, go, showSensitive }) {
           <${Needs} items=${mine} go=${go} own=${true} showSensitive=${showSensitive} />`
       : null}
     ${doc
-      ? html`${brief.diverged ? html`<${Drift} brief=${brief} />` : null}
-          <${Timeline} items=${doc.where_i_left_off} />
+      ? html`<${Timeline} items=${doc.where_i_left_off} />
           <${Steps} title="Next steps" items=${doc.next_steps} ordered />
-          <${Steps} title="Open loops" items=${doc.open_loops} />
-          <p class="source">${icon.file}${source}</p>`
-      : null}`;
+          <${Steps} title="Open loops" items=${doc.open_loops} />`
+      : null}
+    ${brief.own_record ? html`<${OwnRecord} record=${brief.own_record} thin=${Boolean(doc)} />` : null}`;
   return html`<section class="panel chair">
     <header class="chair-head">
       <p class="eyebrow">${brief.kind === "nexus" ? "Nexus" : "Chair"}
@@ -541,7 +515,7 @@ function ChairCard({ brief, go, showSensitive }) {
       <h1>${brief.title || brief.address}</h1>
       ${brief.title && brief.title !== brief.address ? html`<p class="addr">${brief.address}</p>` : null}
     </header>
-    <${Veil} on=${brief.sensitive && Boolean(doc)} show=${showSensitive}>${body}<//>
+    <${Veil} on=${brief.sensitive && Boolean(doc || brief.own_record)} show=${showSensitive}>${body}<//>
   </section>`;
 }
 

@@ -2,7 +2,7 @@
 
 **Version 0.7**
 
-Envoy is a local MCP server for a bulletin: membership, published status, mail notes, and one agenda. Files on disk stay the record for the map, local status, and inbox letters. The vault holds published sitreps, mail notes, and agenda rows. Envoy is the bus and the vault. It is not a wiki, not standing guidance, not chair memory, and not the nexus chair. Session briefs are not this server.
+Envoy is a local MCP server for a bulletin: membership, status, mail notes, and one agenda. Files on disk stay the record for the map and inbox letters. The vault is the record for status, mail notes, and agenda rows. Envoy is the bus and the vault. It is not a wiki, not standing guidance, not chair memory, and not the nexus chair. Session briefs are not this server.
 
 Someone who has never sat here should be able to read this file and see how the pieces fit. Locked implementer detail lives in chair overlay, not here.
 
@@ -14,13 +14,12 @@ The bulletin root is `ENVOY_ROOT` (or `--root`). Required. When that folder has 
 |---|---|---|
 | Map | `MAP.md` at the bulletin root | Envoy, when the nexus chair calls map tools |
 | Node identity | `<node>/project.yaml`; nexus: `<root>/project.yaml` | That chair |
-| Local status | `_status/STATUS.md` on that chair | That node |
-| Published status | That nexus's `_envoy/status/<folder basename>.json`. The document's `node` is the address | That node, via status tools |
+| Status | That nexus's `_envoy/status/<folder basename>.json`. The document's `node` is the address | That chair, or a nexus above it on the principal's direction, via status tools |
 | Mail letters | `inbox/` files | Node to the nexus inbox; nexus into a node inbox after the gate |
 | Mail notes | That nexus's `_envoy/mail/<id>.json`. A note between two nexuses is stored in both | Chairs via note tools |
 | Agenda | The root nexus's `_envoy/agenda/<id>.json`, whatever chair posts. Without `nexus.md`, `ENVOY_HOME/agenda/` | Chairs via agenda tools |
 
-`MAP.md` lives on disk at the bulletin root when `nexus.md` is absent. Envoy does not keep a second copy of the roster. When `nexus.md` is present, `map_list` reads that nexus's nodes table. A child nexus is named by its own name. A node is `nexus/node`. `map_upsert` updates status and triggers on that same file, for that nexus's own rows. Published sitreps, mail notes, and agenda rows live only in the vault.
+`MAP.md` lives on disk at the bulletin root when `nexus.md` is absent. Envoy does not keep a second copy of the roster. When `nexus.md` is present, `map_list` reads that nexus's nodes table. A child nexus is named by its own name. A node is `nexus/node`. `map_upsert` updates status and triggers on that same file, for that nexus's own rows. Statuses, mail notes, and agenda rows live only in the vault.
 
 ## Map
 
@@ -38,7 +37,7 @@ Folder for a map `name`: when `nexus.md` is absent, the bulletin root for `nexus
 
 A node opts in. A new message type is a new service, not more fields on an existing one.
 
-**Status.** One vault document per subscriber. A write overwrites. Not a queue, not acked. For an ordinary chair the vault document is the record, with no local copy beside it. A discreet chair keeps its full record in its own folder and writes a thin one here. Subscriber articles: `provisions/articles/methodology/envoy-status.md` and the discreet variant on the chair's map, not in this repo's extract list.
+**Status.** One vault document per subscriber. A write overwrites. Not a queue, not acked. The vault document is the record, with no local copy beside it and nothing to publish. The exception is a chair that is thin here on purpose: it keeps its full record in its own folder, at `_status/STATUS.md`, and writes only what may be seen. Subscriber articles: `provisions/articles/methodology/envoy-status.md` and the discreet variant on the chair's map, not in this repo's extract list.
 
 **Status while Envoy is down.** A chair saves its own status at `status/<folder basename>.local.json`, beside the record, as JSON with the `status_put` fields. Every read prefers it when it is newer than the record, so a parent sees it before the chair writes again. Reads do not write. The next `status_put` for that chair removes the file and returns its content in `imported_local_status`, so there is never a second copy. The file's own timestamp dates it. It is always the chair's own write; a nexus writing below itself waits for Envoy.
 
@@ -46,9 +45,9 @@ A node opts in. A new message type is a new service, not more fields on an exist
 
 **Agenda.** One calendar and one task list for the whole install, kept in the root nexus's store. A post from any chair, at any depth, lands there, and the author is the calling chair's address. A row with a `due` date is on the calendar; `until` makes it a window, both days inclusive. A row without a date is a task. Giving a task a date moves it onto the calendar, and clearing the date puts it back at the bottom of the task list. A nexus may post a row for a chair below it, named in `node`. That chair can change or close the row, so whoever does the work clears it. A chair cannot post a row for a sibling or for its parent; that is mail.
 
-Who may edit is enforced on the write. Any subscribed chair may post. A chair may change or close only the rows it posted. The root nexus may change or close any row, and only the root reorders the task list. A new task lands at the bottom; the poster does not pick a place in line. Calendar items order by date. Reading never closes a row; closing is its own act, and a closed row stays on disk out of every list.
+Who may edit is enforced on the write. Any subscribed chair may post. A chair may change or close the rows it posted and the rows posted for it. The root nexus may change or close any row, and only the root reorders the task list. A new task lands at the bottom; the poster does not pick a place in line. Calendar items order by date. Reading never closes a row; closing is its own act, and a closed row stays on disk out of every list.
 
-A list is the whole install, or only the rows the calling chair posted. The root asking for its own rows gets its own posts, not every row. Calendar items fall into buckets by the local date, each item counted once in the earliest bucket its span touches:
+A list is the whole install, or only the rows the calling chair posted or that were posted for it. The root asking for its own rows gets only those, not every row. Calendar items fall into buckets by the local date, each item counted once in the earliest bucket its span touches:
 
 - overdue: the last day is before today, and an overdue item is overdue only
 - due soon: today or tomorrow
@@ -78,19 +77,19 @@ Earlier versions kept a ranked board in `FOCUS.md`. Envoy no longer reads that f
 
 The server serves one page on `127.0.0.1` while it runs. Each host starts its own server process, and they share one port: the first to bind it serves the page, and the rest try again every thirty seconds, so the page stays up while any of them is running. The page thread writes nothing to stdout, which carries the MCP protocol. `envoy view` serves the same page without the tools. `ENVOY_VIEW=0` turns the page off and `ENVOY_VIEW_PORT` moves it.
 
-The page reads the same agenda, roster, and published sitreps as the tools, plus `_status/STATUS.md`, the pending files in `inbox/`, and the files in `desk/` on each chair. When `_contextforge/workspaces/<folder name>/` is present, status and inbox are read there instead; the desk is always the chair's own folder. When `nexus.md` is present, the page also reads `settle-wait.md` from each nexus's overlay: what a settle pass could not clear, one section per chair. It counts unseen mail notes and never lists them, so viewing does not mark a note seen.
+The page reads the same agenda, roster, and statuses as the tools, plus the pending files in `inbox/`, and the files in `desk/` on each chair. When `_contextforge/workspaces/<folder name>/` is present, the inbox is read there instead; the desk is always the chair's own folder. When `nexus.md` is present, the page also reads `settle-wait.md` from each nexus's overlay: what a settle pass could not clear, one section per chair. A chair that is thin here on purpose has its own `_status/STATUS.md`, found the same way as its inbox, shown in a block of its own under its status. The two are never compared, and that file never stands in for a missing status. The page counts unseen mail notes and never lists them, so viewing does not mark a note seen.
 
-The chair you open leads, in the wide column: its Forefront, then its repo, age, and desk chips and any housekeeping on it, then what on that chair needs you, then where it left off, its next steps, and its open loops. The nexus it sits in is the narrower column beside it, or below it on a narrow screen: one line for the housekeeping under it with the command that clears it, then the agenda for it and every chair below it, dated items first and then the todos in order, then everything else under it that needs you. Opening a nexus uses the same two columns, with its own sitrep on the left and its agenda on the right. Every row shows on the chair it was posted for, or on its author. A row whose chair has left the roster shows on the root.
+The chair you open leads, in the wide column: its Forefront, then its repo, age, and desk chips and any housekeeping on it, then what on that chair needs you, then where it left off, its next steps, and its open loops. The nexus it sits in is the narrower column beside it, or below it on a narrow screen: one line for the housekeeping under it with the command that clears it, then the agenda for it and every chair below it, dated items first and then the todos in order, then everything else under it that needs you. Opening a nexus uses the same two columns, with its own status on the left and its agenda on the right. Every row shows on the chair it was posted for, or on its author. A row whose chair has left the roster shows on the root.
 
-Every signal belongs to whoever clears it. Needs you: an agenda item whose last day has passed, and an item a settle pass left waiting. Housekeeping, which an agent settling that chair clears without asking: a published sitrep that differs from the local file, an unseen mail note, and an active chair that owes a sitrep and has none. A waiting inbox letter is listed under needs you with no color: processing it is yours, but a letter is not a warning. Everything else is state in plain text, such as when a chair last updated, a coming due date, a dirty repo, and the desk count. Nothing goes stale by age, and dates inside a Forefront are not read as deadlines. Inline markup and links do not count as disagreement. A signal about the open chair shows on that chair, and the nexus shows the rest, so nothing appears twice.
+Every signal belongs to whoever clears it. Needs you: an agenda item whose last day has passed, and an item a settle pass left waiting. Housekeeping, which an agent settling that chair clears without asking: an unseen mail note, and an active chair that subscribes to status and has not written one. A waiting inbox letter is listed under needs you with no color: processing it is yours, but a letter is not a warning. Everything else is state in plain text, such as when a chair last updated, a coming due date, a dirty repo, and the desk count. Nothing goes stale by age, and dates inside a Forefront are not read as deadlines. A signal about the open chair shows on that chair, and the nexus shows the rest, so nothing appears twice.
 
 Each signal carries how it clears: who clears it, the step, and the command, behind an info mark that opens on hover, keyboard focus, or a tap, with a button to copy the command. When `nexus.md` is present, the step names the command and the folder to run it in: `/settle` in the chair or `/settle-pass all` in the nexus for housekeeping, `process the inbox` for letters. A passed date has no command: close the item or give it a new date, from its chair or the root. Without it, the step says the same job in plain words.
 
 A chair's name on the page is the `title:` in its `project.yaml`, or its folder name when it has none. Addresses stay folder names, and Jump matches either.
 
-The tree shows every chair with a colored circle: green when it is up to date, blue for housekeeping, amber when something on it needs you, and gray when its registry row does not list `status`, so it publishes no sitrep. An agenda item counts toward the chair it is for. Inbox, mail, and desk counts sit beside the name. The selection lives in the address bar, so links and the back button work.
+The tree shows every chair with a colored circle: green when it is up to date, blue for housekeeping, amber when something on it needs you, and gray when its registry row does not list `status`, so it keeps none here. An agenda item counts toward the chair it is for. Inbox, mail, and desk counts sit beside the name. The selection lives in the address bar, so links and the back button work.
 
-A sensitive chair's content stays hidden until you show it. Its published sitrep is not compared with its local file, because it publishes less on purpose, and a settle pass's leftovers on it show only as a count.
+A sensitive chair's content stays hidden until you show it. A settle pass's leftovers on it show only as a count.
 
 The page is static files in the package with Preact vendored, no build step, and no outside requests. One endpoint returns the whole snapshot with a version. The page asks every two seconds and redraws only when the version changes.
 
@@ -121,6 +120,6 @@ Success includes `"ok": true`. Failures include `"ok": false` and `"error": <tok
 ## Out of scope
 
 - Addresses with more than one slash
-- Filtering or redacting published bodies
+- Filtering or redacting what a chair writes
 - Remote multi-user auth
 - Session-brief tools on this server

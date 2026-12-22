@@ -18,11 +18,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 - `now_view` is a nexus's pack: its chairs' status, the open agenda rows for it and every chair below it, and its open mail. A node gets `nexus_only`; it reads `status_get` and `agenda_list`.
 - The page shows the agenda where the board was: what is coming up, then the todos in order. An item whose last day has passed needs you.
 - A nexus's status, and the chair lines in `now_view`, carry each direct child's current Forefront, and a child nexus carries its own children the same way. Nothing is copied upward.
+- The page shows each chair's status from Envoy. If a chair also keeps a fuller `_status/STATUS.md` in its own folder, that shows in a separate block, and the two are not compared. A local file no longer stands in for a missing status.
 - `status_get` from a nexus reads its direct children only. A grandchild's status is read through its own nexus. The view page still shows every chair.
 
 ### Removed
 
 - The ranked board. Envoy no longer reads `FOCUS.md`, `NOW.md`, `always-on.yaml`, the `focus:` line, or the Always-on column, and `now_view` no longer returns `now`, `focus`, `reconcile`, or `always_on_missing`. Move any lines you still want to the agenda: a dated line keeps its date, and an undated one becomes a todo. Leftover files are ignored.
+- The "Sitrep differs" signal and its side-by-side comparison on the page. There is no local file to publish from.
 
 ## [0.7.1] - 2026-11-26
 

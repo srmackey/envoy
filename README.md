@@ -11,7 +11,7 @@ Keep your AI projects properly apart and each one works blind. It can't see what
 - **Messages without peeking.** A project posts a note; its line of work passes it on. No project writes into another project's files; mail goes through the nexus above them.
 - **Status that travels up by itself.** Each project keeps a short status. The line of work above it always reads what the project says now, so nobody copies an update upward and nothing goes stale on the way.
 - **Update a project from above.** From a line of work you can write the status of any project under it. That project is told its status changed from outside, and a sensitive project asks you to confirm first.
-- **A dashboard that says who clears what.** A local page shows each chair as up to date, as housekeeping an agent can clear on its own, or as needing you. An agenda date that has passed needs you. A report that disagrees with its own file, or a note nobody has seen, is housekeeping. Waiting letters are listed without color. Every signal says how it clears, with the command ready to copy when there is one.
+- **A dashboard that says who clears what.** A local page shows each chair as up to date, as housekeeping an agent can clear on its own, or as needing you. An agenda date that has passed needs you. A project that has not written its status, or a note nobody has seen, is housekeeping. Waiting letters are listed without color. Every signal says how it clears, with the command ready to copy when there is one.
 - **One calendar, one task list.** Any project can post a dated item or a todo to a single agenda for the whole system. Dates fall into overdue, due soon, before Sunday, and next week. An item can name the project it is for, and that project closes it when the work is done. Only the top of the tree reorders the todos.
 - **Privacy where you need it.** A sensitive chair's content stays hidden on the page until you show it, and mail crossing its walls stops at a gate for you to decide.
 
@@ -36,9 +36,9 @@ Envoy is one of four engines in [Domain Prime](https://github.com/srmackey/domai
 
 ## How it works
 
-Envoy gives an AI client a local bulletin: who belongs, what each one last published, the mail notes between them, and one shared agenda.
+Envoy gives an AI client a local bulletin: who belongs, where each one is, the mail notes between them, and one shared agenda.
 
-It is not a wiki, not standing guidance, and not session briefs. It does not deliver inbox letters. Files on disk stay the record. The vault holds published sitreps, mail notes, and agenda rows.
+It is not a wiki, not standing guidance, and not session briefs. It does not deliver inbox letters. Files on disk stay the record for the roster and the letters. The vault is the record for status, mail notes, and the agenda.
 
 A clone can run it against any bulletin root. Wire it into a larger system, or use it on its own.
 
@@ -60,7 +60,7 @@ uv run envoy view --root /path/to/bulletin
 
 While the server runs, it also serves a page on `127.0.0.1` port `4173`, so there is nothing else to start. Every host starts its own Envoy: the first one serves the page, and the others take over if it exits. `envoy view` serves the page by itself when no host is running Envoy.
 
-The page leads with the chair you open: its Forefront, what on it needs you, and its record. The nexus it sits in stays beside it with one line for the housekeeping under it, the agenda for it and every chair below it, and whatever else needs you there, and every chair's state is in one tree. It reads the agenda, the roster, published sitreps, each chair's local status, pending inbox, and desk files, and, inside a Domain Prime tree, what a settle pass left in `settle-wait.md`. Viewing counts unseen mail notes and does not mark them seen. `/` jumps to a chair, `j` and `k` move, `s` shows sensitive chairs.
+The page leads with the chair you open: its Forefront, what on it needs you, and its record. The nexus it sits in stays beside it with one line for the housekeeping under it, the agenda for it and every chair below it, and whatever else needs you there, and every chair's state is in one tree. It reads the agenda, the roster, each chair's status, pending inbox, and desk files, and, inside a Domain Prime tree, what a settle pass left in `settle-wait.md`. A chair that keeps a fuller record in its own folder has it shown under its status. Viewing counts unseen mail notes and does not mark them seen. `/` jumps to a chair, `j` and `k` move, `s` shows sensitive chairs.
 
 | Variable | Role |
 |---|---|
@@ -85,8 +85,8 @@ How it is structured: [`DESIGN.md`](DESIGN.md). What moved: [`CHANGELOG.md`](CHA
 
 - Transport is stdio. The host starts a local process as the user who launched it.
 - The page listens on `127.0.0.1` only. It reads the bulletin and the vault. It does not write them.
-- Bulletin files live at `ENVOY_ROOT`. Map tools read and write `MAP.md` there. The server reads a node's identity file and local status when a tool asks for them.
-- Published sitreps, mail notes, and agenda rows are JSON. Without `nexus.md` they live under `ENVOY_HOME` (default `~/.envoy`). With `nexus.md`, each nexus folder holds them in `_envoy/`.
+- Bulletin files live at `ENVOY_ROOT`. Map tools read and write `MAP.md` there. The server reads a node's identity file when a tool asks for it. The page also reads each chair's inbox, desk, and own status file if it keeps one.
+- Statuses, mail notes, and agenda rows are JSON. Without `nexus.md` they live under `ENVOY_HOME` (default `~/.envoy`). With `nexus.md`, each nexus folder holds them in `_envoy/`.
 - It does not write inbox letters. A letter is a file some other program puts there.
 - It does not use the network and it does not take a credential.
 

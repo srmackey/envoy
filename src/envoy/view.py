@@ -6,9 +6,10 @@ on its own, and a briefing for the chair that is open. Cards about the open
 chair travel with its briefing, and the nexus keeps the rest. Every signal
 carries who clears it and how. The page displays it and decides nothing.
 
-It reads the agenda, the roster, published sitreps, the local status file,
-pending inbox files, desk files, and settle-pass leftovers. It never lists mail
-notes, so a refresh does not mark a note seen.
+It reads the agenda, the roster, each chair's status in the store, pending inbox
+files, desk files, and settle-pass leftovers. A chair that keeps a fuller record
+in its own folder has that shown beside its status, never compared with it. It
+never lists mail notes, so a refresh does not mark a note seen.
 """
 
 from __future__ import annotations
@@ -30,15 +31,7 @@ from envoy.status_store import read_status
 
 _SKIP_INBOX = {"_log.md", "README.md"}
 _SKIP_DESK = {"README.md", "desktop.ini", "Thumbs.db"}
-_FIELDS = (
-    "forefront",
-    "where_i_left_off",
-    "next_steps",
-    "open_loops",
-    "repo",
-)
 _ISO = re.compile(r"(?<!\d)(\d{4}-\d{2}-\d{2})(?!\d)")
-_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
 _MARKUP = re.compile(r"\*\*|__|`")
 _LIST_MARK = re.compile(r"^(?:[-*]|\d+[.)])\s+")
 _FRONTMATTER = re.compile(r"\A---\s*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.DOTALL)
@@ -51,7 +44,6 @@ _CLASS = {
     "date_passed": "needs_you",
     "waiting": "needs_you",
     "inbox": "notice",
-    "drift": "housekeeping",
     "mail": "housekeeping",
     "no_sitrep": "housekeeping",
 }
@@ -65,17 +57,15 @@ _NAMED = {
     "date_passed": (None, "chair", "Close the item or give it a new date, from {chair} or from {top}."),
     "waiting": (None, "held", "Open a session in {held}. The settle-wait report comes up at the start: resolve it there, or change the line in {chair}."),
     "inbox": ("process the inbox", "chair", "Say process the inbox in {chair}."),
-    "drift": ("/settle", "chair", "Run /settle in {chair} to republish its sitrep from the status file." + _SETTLE_ALL),
     "mail": ("/settle", "chair", "Run /settle in {chair} so the chair sees its mail." + _SETTLE_ALL),
-    "no_sitrep": ("/settle", "chair", "Run /settle in {chair} to write its status file and publish it." + _SETTLE_ALL),
+    "no_sitrep": ("/settle", "chair", "Run /settle in {chair} to write its status." + _SETTLE_ALL),
 }
 _PLAIN = {
     "date_passed": "Close the item or give it a new date.",
     "waiting": "Resolve the item, or change the line it names.",
     "inbox": "Process the letters in this chair's inbox.",
-    "drift": "Republish this chair's sitrep from its status file.",
     "mail": "Have this chair list its mail so the note is marked seen.",
-    "no_sitrep": "Write this chair's status file and publish it.",
+    "no_sitrep": "Have this chair write its status.",
 }
 
 
@@ -150,20 +140,12 @@ def node_detail(root: Path, home: Path, chair: str, node: str) -> dict[str, Any]
     if caller is None or target is None:
         return {"ok": False, "error": "unknown_chair"}
     # The view page is the principal's own, so it reads every chair.
-    published = read_status(root, home, target.address)
-    local = read_local_status(target)
-    sensitive = _sensitive(root, target.address)
-    # A sensitive chair publishes a thinner sitrep on purpose, so the two copies
-    # are expected to differ.
-    differs = [] if sensitive else _differs(published, local)
     return {
         "ok": True,
         "address": target.address,
-        "sensitive": sensitive,
-        "published": published,
-        "local": local,
-        "diverged": bool(differs),
-        "differs": differs,
+        "sensitive": _sensitive(root, target.address),
+        "status": read_status(root, home, target.address),
+        "own_record": read_own_record(target),
         "inbox_count": count_inbox(target),
     }
 
@@ -194,7 +176,8 @@ def count_desk(chair: Chair) -> int:
     )
 
 
-def read_local_status(chair: Chair) -> dict[str, Any] | None:
+def read_own_record(chair: Chair) -> dict[str, Any] | None:
+    """The fuller record a chair keeps at home when its status here is thin on purpose."""
     path = local_dir(chair) / "_status" / "STATUS.md"
     if not path.is_file():
         return None
@@ -291,21 +274,18 @@ def _entry(
     waiting: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     target = open_chair(root, address, home)
-    published = None
-    local = None
+    doc = None
     inbox = 0
     mail = 0
     desk = 0
     if target is not None:
         # The view page is the principal's own, so it reads every chair.
-        published = read_status(root, home, target.address)
-        local = read_local_status(target)
+        doc = read_status(root, home, target.address)
         inbox = count_inbox(target)
         mail = len(mail_outstanding(target.home, target.address)["mail_unacked_for_me"])
         desk = count_desk(target)
     resolved = target.address if target is not None else address
     left = (waiting or {}).get(resolved) or {}
-    doc = published or local or {}
     return {
         "address": resolved,
         "name": name,
@@ -313,10 +293,9 @@ def _entry(
         "kind": kind,
         "sensitive": sensitive,
         "status": status,
-        "forefront": str(doc.get("forefront") or ""),
+        "forefront": str((doc or {}).get("forefront") or ""),
         "health": _health(
-            published, local, inbox, mail, today,
-            sensitive=sensitive,
+            doc, inbox, mail, today,
             owes=status == "active" and _owes(services, target),
             desk=desk,
             waiting=int(left.get("count") or 0),
@@ -325,7 +304,7 @@ def _entry(
 
 
 def _owes(services: tuple[str, ...] | None, chair: Chair | None) -> bool:
-    """True when the chair has signed up to publish a sitrep.
+    """True when the chair has signed up to keep a status.
 
     A registry row says so in its services column. The top nexus, and a chair
     on a plain roster, say so in project.yaml; with nothing to read, it does.
@@ -339,30 +318,25 @@ def _owes(services: tuple[str, ...] | None, chair: Chair | None) -> bool:
 
 
 def _health(
-    published: dict[str, Any] | None,
-    local: dict[str, Any] | None,
+    doc: dict[str, Any] | None,
     inbox: int,
     mail: int,
     today: date,
     *,
-    sensitive: bool = False,
     owes: bool = True,
     desk: int = 0,
     waiting: int = 0,
 ) -> dict[str, Any]:
-    doc = published or local
     updated = _local_day(str((doc or {}).get("updated") or ""))
     age = (today - updated).days if updated else None
-    drift = not sensitive and bool(_differs(published, local))
     repo = str((doc or {}).get("repo") or "")
     signals = [
         kind
         for kind, present in (
             ("waiting", waiting > 0),
             ("inbox", inbox > 0),
-            ("drift", drift),
             ("mail", mail > 0),
-            ("no_sitrep", owes and published is None),
+            ("no_sitrep", owes and doc is None),
         )
         if present
     ]
@@ -378,11 +352,8 @@ def _health(
     return {
         "state": state,
         "signals": signals,
-        "published": published is not None,
-        "local": local is not None,
         "updated": updated.isoformat() if updated else "",
         "age_days": age,
-        "drift": drift,
         "repo": repo,
         "dirty": "dirty" in repo.casefold(),
         "inbox": inbox,
@@ -703,7 +674,7 @@ def _day(text: str) -> date | None:
 
 
 def _local_day(text: str) -> date | None:
-    """The calendar day here. A published sitrep stamps UTC; a local file writes a bare date."""
+    """The calendar day here. The store stamps UTC."""
     try:
         stamp = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
     except ValueError:
@@ -750,29 +721,3 @@ def _parse_status(text: str) -> dict[str, Any]:
         "next_steps": sections["next steps"],
         "open_loops": sections["open loops"],
     }
-
-
-def _plain(text: str) -> str:
-    """Text as a reader sees it: inline markup and links reduced to their words."""
-    return " ".join(_MARKUP.sub("", _LINK.sub(r"\1", text)).split())
-
-
-def _norm_list(value: object) -> list[str]:
-    if value is None:
-        return []
-    if isinstance(value, str):
-        text = _plain(value)
-        return [text] if text else []
-    if not isinstance(value, list):
-        return []
-    return [_plain(str(item)) for item in value if str(item).strip()]
-
-
-def _differs(published: dict[str, Any] | None, local: dict[str, Any] | None) -> list[str]:
-    if not published or not local:
-        return []
-    return [
-        field
-        for field in _FIELDS
-        if _norm_list(published.get(field)) != _norm_list(local.get(field))
-    ]
