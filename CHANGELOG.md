@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
 ### Added
 
 - Public contract 0.4.0. `methodology/envoy-status` makes the store the chair's one status record, with no local file and no publish step, and covers a status written from above and a status saved while Envoy is down. `methodology/envoy-agenda` covers posting a row for a chair below, says the task order is the operator's priorities, and adds a settle contract, so a chair closes its rows when the work is done.

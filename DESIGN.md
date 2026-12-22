@@ -1,6 +1,6 @@
 # Envoy
 
-**Version 0.7**
+**Version 0.8**
 
 Envoy is a local MCP server for a bulletin: membership, status, mail notes, and one agenda. Files on disk stay the record for the map and inbox letters. The vault is the record for status, mail notes, and agenda rows. Envoy is the bus and the vault. It is not a wiki, not standing guidance, not chair memory, and not the nexus chair. Session briefs are not this server.
 
